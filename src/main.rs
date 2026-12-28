@@ -13,6 +13,7 @@ mod config;
 mod error;
 mod files;
 mod library;
+mod preferences;
 mod state;
 #[cfg(test)]
 mod testing;

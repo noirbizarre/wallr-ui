@@ -8,6 +8,7 @@ mod connection;
 mod effects;
 mod library;
 mod monitors;
+mod preferences;
 mod preview;
 mod previewer;
 mod scanner;

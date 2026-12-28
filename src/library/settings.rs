@@ -23,9 +23,7 @@ pub(crate) struct Settings {
 
 /// `var` looks up an environment variable.
 pub(crate) fn settings_path(var: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf> {
-    let absolute = |name| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    absolute("XDG_CONFIG_HOME")
-        .or_else(|| absolute("HOME").map(|home| home.join(".config")))
+    files::config_dir(var)
         .map(|dir| dir.join("wallr-ui/library.json"))
         .ok_or(Error::NoConfigDir)
 }

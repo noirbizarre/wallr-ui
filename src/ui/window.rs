@@ -6,6 +6,7 @@ use adw::glib;
 use adw::prelude::*;
 
 use super::connection::Poller;
+use super::preferences::Keeper;
 use super::scanner::Scanner;
 use super::store::Store;
 use super::{actions, library, preview, previewer, settings};
@@ -16,6 +17,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     let poller = Poller::new(store.clone());
 
     let scanner = Scanner::new(store.clone());
+    let keeper = Keeper::new(store.clone());
 
     let views = adw::ViewStack::new();
     let open_preview = glib::clone!(
@@ -36,7 +38,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
         "image-x-generic-symbolic",
     );
     views.add_titled_with_icon(
-        &settings::build(&store),
+        &settings::build(&store, &poller, &keeper),
         Some("settings"),
         "Settings",
         "emblem-system-symbolic",
@@ -85,7 +87,9 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
 
     previewer::follow(&store);
     poller.follow(&window);
-    scanner.start();
+    // The library is scanned afterwards, so that no wallpaper can be selected,
+    // and previewed, before the preferences say whether to.
+    keeper.load(move || scanner.start());
     window
 }
 
@@ -203,6 +207,9 @@ fn preview_banner(store: &Store) -> adw::Banner {
                 .problem()
                 .filter(|_| state.connection == Connection::Reachable);
             if let Some((action, problem)) = problem {
+                // Without preview on select, nothing sends a preview again.
+                let repeatable = action != Action::Preview || state.preferences.preview_on_select;
+                banner.set_button_label(Some(if repeatable { "Retry" } else { "Dismiss" }));
                 let failed = match action {
                     Action::Preview => "The preview failed",
                     Action::Apply => "Apply failed",
@@ -326,6 +333,44 @@ mod tests {
         daemon.behave(|wallr| wallr.refusal = None);
         retry(&problem);
         until("cancel is retried", || scaling.selected() == 0);
+    }
+
+    #[test]
+    fn without_preview_on_select_a_wallpaper_waits_and_a_failed_play_is_dismissed() {
+        let desktop = Desktop::start();
+        desktop.file(
+            "config/wallr-ui/preferences.json",
+            r#"{"preview_on_select":false}"#,
+        );
+        desktop.file(
+            "config/user-dirs.dirs",
+            "XDG_PICTURES_DIR=\"$HOME/Pictures\"\n",
+        );
+        desktop.image("Pictures/lake.png");
+        let daemon = desktop.wallr();
+        daemon.behave(|wallr| wallr.refusal = Some("render failed"));
+        let window = build(&application());
+        window.present();
+        let [_, problem, _] = banners(&window);
+        let grid = find(&window, |_: &gtk::GridView| true).unwrap();
+        until("the tile is on screen", || {
+            label(&grid, "lake.png").is_some()
+        });
+
+        grid.emit_by_name::<()>("activate", &[&0_u32]);
+        until("the daemon answers", || {
+            button(&window, "Apply").is_sensitive()
+        });
+        crate::testing::pass(std::time::Duration::from_secs(1));
+
+        assert!(daemon.previews().is_empty());
+        let play = button(&window, "Play transition");
+        until("the transition can be played", || play.is_sensitive());
+        play.emit_clicked();
+        until("the failure is shown", || problem.is_revealed());
+        assert_eq!(problem.button_label().as_deref(), Some("Dismiss"));
+        retry(&problem);
+        assert!(!problem.is_revealed());
     }
 
     #[test]

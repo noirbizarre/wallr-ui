@@ -131,6 +131,14 @@ On a configuration screen, the user's edits are previewed on the monitors.
 - Workaround: wallr-ui asks the daemon every three seconds.
 - Capability to contribute: a command that keeps the connection open and sends events.
 
+## No command lists what the daemon supports
+
+- Effect on the user: the Settings view can be wrong about a daemon built from unreleased source, and shows Unknown
+  when the version is unknown.
+- Source: the [list of commands](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22).
+- Workaround: wallr-ui works out the supported features from the version.
+- Capability to contribute: a command that returns the supported features.
+
 ## The version is unknown when no monitor is connected
 
 - Effect on the user: with no monitor connected, wallr-ui cannot show the daemon version or refuse a version that is

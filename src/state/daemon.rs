@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 /// A wallr release number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -15,6 +16,29 @@ impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
     }
+}
+
+/// The oldest release with every command wallr-ui sends.
+pub(crate) const MINIMUM_VERSION: Version = Version {
+    major: 0,
+    minor: 9,
+    patch: 0,
+};
+
+/// The release that added shader files as transitions.
+pub(crate) const CUSTOM_TRANSITIONS_SINCE: Version = Version {
+    major: 0,
+    minor: 13,
+    patch: 0,
+};
+
+/// The latest time the daemon could not be used, kept once it is back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Failure {
+    pub(crate) reason: String,
+    /// When it started, not when it was last seen.
+    pub(crate) since: SystemTime,
+    pub(crate) ongoing: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

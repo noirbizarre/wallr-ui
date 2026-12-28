@@ -13,23 +13,57 @@ pub(crate) use client::Client;
 #[cfg(test)]
 pub(crate) use client::fake::serve;
 
-use crate::error::{Error, Result};
-use crate::state::{Displayed, Report, Request, Version};
+use std::ffi::OsString;
+use std::io::ErrorKind;
+use std::path::PathBuf;
 
-/// The oldest release with every command wallr-ui sends.
-const MINIMUM_VERSION: Version = Version {
-    major: 0,
-    minor: 9,
-    patch: 0,
-};
+use crate::error::{Error, Result};
+use crate::state::{Displayed, MINIMUM_VERSION, Report, Request};
+
+/// One look at the daemon.
+pub(crate) struct Poll {
+    /// Where it was looked for, when that can be worked out.
+    pub(crate) socket: Option<PathBuf>,
+    pub(crate) report: Result<Report>,
+}
 
 /// Ask the daemon how it is doing.
 ///
 /// Blocking, so call it off the main loop. The socket is located every time, so
 /// that a changed configuration takes effect without a restart.
-pub(crate) fn poll() -> Result<Report> {
+pub(crate) fn poll() -> Poll {
     let var = |name: &str| std::env::var_os(name);
-    report(&Client::discover(&var)?)
+    match Client::discover(&var) {
+        Ok(client) => Poll {
+            socket: Some(client.socket().to_path_buf()),
+            report: report(&client).map_err(|error| explain(error, &var)),
+        },
+        Err(error) => Poll {
+            socket: None,
+            report: Err(error),
+        },
+    }
+}
+
+/// Tell a daemon that is not started from a wallr that is not installed.
+fn explain(error: Error, var: &dyn Fn(&str) -> Option<OsString>) -> Error {
+    match error {
+        // Without any socket file: a dead daemon leaves one behind, which
+        // shows that wallr is there.
+        Error::DaemonUnavailable { path, source }
+            if source.kind() == ErrorKind::NotFound && !installed(var) =>
+        {
+            Error::NotInstalled { path }
+        }
+        error => error,
+    }
+}
+
+/// Whether there is a `wallr` command in `PATH`. Without a `PATH`, this cannot
+/// be told, so it is assumed.
+fn installed(var: &dyn Fn(&str) -> Option<OsString>) -> bool {
+    var("PATH")
+        .is_none_or(|path| std::env::split_paths(&path).any(|dir| dir.join("wallr").is_file()))
 }
 
 /// What a batch of requests to change the monitors led to.
@@ -205,6 +239,29 @@ mod tests {
             };
             Some(format!("{{\"success\":true,\"message\":\"{message}\"}}\n"))
         }
+    }
+
+    #[test]
+    fn a_missing_socket_without_a_wallr_command_means_not_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().as_os_str().to_owned();
+        let missing = || Error::DaemonUnavailable {
+            path: "/run/wallr.sock".into(),
+            source: ErrorKind::NotFound.into(),
+        };
+        let var = |_: &str| Some(path.clone());
+
+        assert!(matches!(
+            explain(missing(), &var),
+            Error::NotInstalled { .. }
+        ));
+
+        std::os::unix::fs::symlink("/bin/sh", dir.path().join("wallr")).unwrap();
+
+        assert!(matches!(
+            explain(missing(), &var),
+            Error::DaemonUnavailable { .. }
+        ));
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod daemon;
 mod effects;
 mod library;
 mod plan;
+mod preferences;
 mod preview;
 mod save;
 mod settings;
@@ -15,11 +16,16 @@ mod transition;
 mod workflow;
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::time::SystemTime;
 
-pub(crate) use daemon::{Daemon, Monitor, Playback, Report, Version};
+pub(crate) use daemon::{
+    CUSTOM_TRANSITIONS_SINCE, Daemon, Failure, MINIMUM_VERSION, Monitor, Playback, Report, Version,
+};
 pub(crate) use effects::{ImageEffect, ImageEffects, Values};
 pub(crate) use library::{Filter, Format, Library, Page, Problem, Wallpaper};
 pub(crate) use plan::Request;
+pub(crate) use preferences::{ColorScheme, Preferences};
 pub(crate) use preview::{Action, Displayed, Preview};
 pub(crate) use save::Save;
 pub(crate) use settings::{Choice, ScalingMode, Settings, Target};
@@ -34,6 +40,15 @@ pub(crate) use workflow::Workflow;
 pub(crate) struct AppState {
     pub(crate) connection: Connection,
     pub(crate) daemon: Daemon,
+    /// Where the daemon was last looked for. `None` when it cannot be worked
+    /// out.
+    pub(crate) socket: Option<PathBuf>,
+    pub(crate) last_failure: Option<Failure>,
+    pub(crate) preferences: Preferences,
+    /// Until then, a change would be overwritten by what is read.
+    pub(crate) preferences_loaded: bool,
+    /// Why the preferences were not read or saved.
+    pub(crate) preferences_problem: Option<Problem>,
     /// The connected outputs, as wallr reports them.
     pub(crate) monitors: Vec<Monitor>,
     /// The monitors the controls and the library change.
@@ -136,7 +151,7 @@ impl AppState {
 
     /// The requests to preview now, if the daemon can take them.
     pub(crate) fn next_preview(&self) -> Option<Vec<Request>> {
-        if self.connection != Connection::Reachable {
+        if self.connection != Connection::Reachable || !self.preferences.preview_on_select {
             return None;
         }
         let requests = self.preview.next(self.workflow.draft(), &self.monitors);
@@ -379,6 +394,9 @@ impl AppState {
     /// Record a poll of a daemon that wallr-ui supports.
     pub(crate) fn daemon_answered(&mut self, report: Report) {
         self.connection = Connection::Reachable;
+        if let Some(failure) = &mut self.last_failure {
+            failure.ongoing = false;
+        }
         self.daemon.playback = Some(report.playback);
         self.daemon.warning = report.warning;
         if let Some(version) = report.version {
@@ -402,6 +420,18 @@ impl AppState {
     /// Everything it reported is forgotten, because the next daemon to answer
     /// may be another version with other monitors.
     pub(crate) fn daemon_lost(&mut self, reason: String, help: String) {
+        // Every poll of an outage comes here: keep when it started.
+        let known = self
+            .last_failure
+            .as_ref()
+            .is_some_and(|failure| failure.ongoing && failure.reason == reason);
+        if !known {
+            self.last_failure = Some(Failure {
+                reason: reason.clone(),
+                since: SystemTime::now(),
+                ongoing: true,
+            });
+        }
         self.connection = Connection::Unavailable { reason, help };
         self.daemon = Daemon::default();
         self.monitors.clear();
@@ -955,5 +985,45 @@ mod tests {
         assert!(state.can_cancel());
         assert_eq!(state.begin_cancel(), None);
         assert!(!state.effects.has_changes());
+    }
+
+    #[test]
+    fn an_outage_keeps_when_it_started_and_is_remembered_after_it() {
+        let mut state = AppState::default();
+        state.daemon_lost("no socket".into(), String::new());
+        let started = state.last_failure.clone().unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        state.daemon_lost("no socket".into(), String::new());
+
+        assert_eq!(state.last_failure.as_ref(), Some(&started));
+        state.daemon_answered(Report {
+            playback: Playback::Running,
+            warning: None,
+            version: None,
+            monitors: None,
+        });
+        let remembered = state.last_failure.clone().unwrap();
+        assert!(!remembered.ongoing);
+        assert_eq!(remembered.reason, "no socket");
+
+        state.daemon_lost("no socket".into(), String::new());
+
+        assert!(state.last_failure.unwrap().since > started.since);
+    }
+
+    #[test]
+    fn without_preview_on_select_nothing_is_sent_until_apply() {
+        let mut state = AppState {
+            connection: Connection::Reachable,
+            ..AppState::default()
+        };
+        state.preferences.preview_on_select = false;
+        state.edit(|choice| choice.wallpaper = Some("/walls/a.png".into()));
+
+        assert_eq!(state.next_preview(), None);
+        assert!(state.can_cancel());
+        let (_, requests) = state.begin_apply().unwrap();
+        assert_eq!(requests.len(), 1);
     }
 }

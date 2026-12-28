@@ -216,6 +216,9 @@ fn describe(state: &AppState) -> &'static str {
             Some((Action::Apply, _)) => "Not applied. Apply failed.",
             Some((Action::Cancel, _)) => "Not applied. Cancel failed.",
             None if state.previews_draft() => "Previewed on the monitors. Not applied.",
+            None if !state.preferences.preview_on_select => {
+                "Not applied. Preview is turned off in Settings."
+            }
             None => "Not applied.",
         },
     }
@@ -404,6 +407,17 @@ mod tests {
         store.update(|state| state.select_monitor("DP-2", false));
 
         assert_eq!(store.read(|state| state.workflow.draft().clone()), draft);
+    }
+
+    #[test]
+    fn the_status_says_that_preview_is_turned_off() {
+        let mut state = edited();
+        state.preferences.preview_on_select = false;
+
+        assert_eq!(
+            describe(&state),
+            "Not applied. Preview is turned off in Settings."
+        );
     }
 
     #[test]

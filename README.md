@@ -38,11 +38,35 @@ wallr-ui
 
 The window has three views: Library, Preview and Settings. wallr-ui checks the wallr daemon every three seconds.
 If the daemon is not running, or is older than wallr 0.9.0, a banner is shown and Settings explains what to do.
-When the daemon is reachable, Settings shows its version, playback state and last theme warning.
+The [Settings view](#settings) shows more about the daemon.
 
 wallr-ui looks for the daemon socket where wallr does: `WALLR_SOCKET`, then `daemon.socket` in wallr's
 configuration file, then `$XDG_RUNTIME_DIR/wallr.sock`. If you start the daemon with `wallr -c <path>` and that
 file sets another socket, set `WALLR_CONFIG` or `WALLR_SOCKET` for wallr-ui too.
+
+## Settings
+
+The wallr daemon section shows:
+
+- the connection status, with what to do when the daemon cannot be used, for example start it or install wallr,
+- the socket that wallr-ui contacts,
+- the daemon version, whether wallr-ui supports it, and whether it accepts custom transitions,
+- the playback state and the last theme warning,
+- the time and reason of the last connection problem, once the daemon is back.
+
+Check again contacts the daemon at once. wallr has
+[no command that lists what it supports](docs/wallr-gaps.md#no-command-lists-what-the-daemon-supports), so this is
+worked out from its version.
+
+The wallr-ui section holds preferences that do not change wallr's configuration:
+
+- Color scheme: follow the system, light or dark.
+- Preview wallpapers when selected: on by default. Turn it off so that your wallr hooks and reload commands do not run
+  for every wallpaper you try. The monitors then change on Apply or Play transition only, including a monitor that you
+  plug in again.
+
+They are saved as soon as you change them, in `$XDG_CONFIG_HOME/wallr-ui/preferences.json`, or
+`~/.config/wallr-ui/preferences.json`.
 
 ## Wallpaper library
 
@@ -66,8 +90,9 @@ thumbnails are created again each time wallr-ui starts
 
 ## Live preview
 
-Selecting a wallpaper displays it on all your monitors. In the Preview view you can then change the scaling mode and,
-for a video, the frame rate limit, and the monitors follow. No theme is generated for a preview.
+Selecting a wallpaper displays it on all your monitors, unless you turned this off in [Settings](#settings). In the
+Preview view you can then change the scaling mode and, for a video, the frame rate limit, and the monitors follow. No
+theme is generated for a preview.
 
 ## Monitors
 
