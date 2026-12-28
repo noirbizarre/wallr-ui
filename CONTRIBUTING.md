@@ -85,6 +85,7 @@ profile/target options.
 | `mise lint:md` | Check all project Markdown except the generated root CHANGELOG.md |
 | `mise spell` | typos |
 | `mise snapshots` | Review pending insta snapshots |
+| `mise l10n:update` | Add the new messages of the source to the [translations](#translations) |
 | `mise check` | Everything that does not modify the working tree |
 | `mise ci` | `check` |
 | `mise changelog` | Preview the changelog for unreleased commits |
@@ -140,6 +141,49 @@ else. It gives the test a temporary home directory and wallr socket, so that no 
 changes your wallpaper or your library. `Desktop::wallr()` starts a stand-in daemon,
 and `until` waits for what a background task or a timer leads to. Wait for a condition
 rather than for a duration, or the test fails on a loaded CI runner.
+
+## Translations
+
+The texts of the interface are written in English in the source. Each other language is a gettext file,
+`po/<language>.po`, which `build.rs` compiles into the binary, so there is nothing else to install or package.
+
+In the source, the functions of `src/i18n.rs` mark the texts to translate:
+
+| Function | Use |
+|---|---|
+| `tr("Apply")` | A text shown as it is |
+| `trf("Chosen: {file}", &[("file", &name)])` | A text with values, which a translation can reorder |
+| `trn("{n} folder", "{n} folders", n)` | A text that depends on a number; fill its values yourself |
+| `noop("Fill")` | A constant, or a label of `state/`, that a view passes to `tr` |
+
+Their messages must be string literals, or `tests/translations.rs` cannot find them.
+
+After you add or change a text, update the translations. This needs `msgmerge`, from the gettext package of your system:
+
+```bash
+mise l10n:update
+```
+
+It rewrites `po/wallr-ui.pot`, the list of messages, and merges it into each `po/*.po` file. Then translate the empty
+`msgstr` entries, with a text editor or a tool such as Poedit.
+
+`mise test`, and therefore CI, fails when:
+
+- `po/wallr-ui.pot` does not match the source,
+- a `.po` file has a message that the source no longer has, or a translation with other `{names}`,
+- the French translation misses a message, or has one marked `fuzzy`,
+- a view or an error has a text that is not marked.
+
+Other languages may be incomplete: a message without a translation, or marked `fuzzy`, is shown in English.
+
+To add a language:
+
+1. Run `mise l10n:update`.
+2. Create the file with `msginit -i po/wallr-ui.pot -o po/de.po -l de`, with your language instead of `de`.
+3. Translate it, and try it with `LANGUAGE=de mise cli`.
+
+The name of the file is the language it is used for: `fr.po` serves every French locale, and `pt_BR.po` only
+Brazilian Portuguese.
 
 ## Commits
 

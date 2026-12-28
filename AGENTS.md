@@ -28,6 +28,8 @@ checks is a comment, and it will be violated.
 4. **Views do no file or socket access** — enforced by `tests/architecture.rs`.
 5. **Applying never marks settings as saved, and saving never marks them as
    applied** — enforced by the tests in `src/state/workflow.rs`.
+6. **Every text of the interface can be translated, and is translated in French** — enforced by
+   `tests/translations.rs`. See [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
 ## Layout
 
@@ -37,6 +39,7 @@ src/
 ├── cli.rs            argument types only
 ├── error.rs          the binary's error type
 ├── files.rs          replaces a file in one step
+├── i18n.rs           the texts in the language of the desktop
 ├── testing.rs        the display, home and daemon of the widget tests
 ├── state/            what the UI knows
 │   ├── mod.rs        AppState: connection, daemon, monitors, workflow, preview
@@ -74,9 +77,12 @@ src/
     ├── scanner.rs    scans the library and saves its settings
     ├── thumbnails.rs loads thumbnails in the background
     └── library.rs, preview.rs, settings.rs    one per view
+build.rs              compiles the translations into the binary
+po/                   the list of messages and their translations
 tests/
 ├── architecture.rs   the module boundaries
-└── cli.rs            the binary without a display
+├── cli.rs            the binary without a display
+└── translations.rs   the translations follow the source
 ```
 
 There is no library crate: nothing here is a public API. Move logic into

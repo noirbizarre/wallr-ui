@@ -44,6 +44,19 @@ wallr-ui looks for the daemon socket where wallr does: `WALLR_SOCKET`, then `dae
 configuration file, then `$XDG_RUNTIME_DIR/wallr.sock`. If you start the daemon with `wallr -c <path>` and that
 file sets another socket, set `WALLR_CONFIG` or `WALLR_SOCKET` for wallr-ui too.
 
+## Language
+
+wallr-ui is available in English and French. It follows the language of your desktop, which it reads from `LANGUAGE`,
+`LC_ALL`, `LC_MESSAGES` and `LANG`. In any other language, it shows English. To start it once in another language:
+
+```bash
+LANGUAGE=en wallr-ui
+```
+
+The command line help, the messages that wallr reports and the details of a file that cannot be read stay in English.
+
+To add or correct a translation, see [Translations](CONTRIBUTING.md#translations).
+
 ## Settings
 
 The wallr daemon section shows:

@@ -12,6 +12,7 @@ use adw::{gio, glib, gtk};
 use super::scanner::Scanner;
 use super::store::Store;
 use super::thumbnails::Thumbnails;
+use crate::i18n::{tr, trf, trn};
 use crate::state::{AppState, Filter, Library, Page, Target, Wallpaper};
 
 const TILE_WIDTH: i32 = 200;
@@ -186,7 +187,7 @@ fn loading_page() -> gtk::Box {
     page.set_valign(gtk::Align::Center);
     page.set_halign(gtk::Align::Center);
     page.append(&spinner);
-    page.append(&gtk::Label::new(Some("Looking for wallpapers…")));
+    page.append(&gtk::Label::new(Some(tr("Looking for wallpapers…"))));
     page
 }
 
@@ -196,23 +197,27 @@ fn show_page(pages: &gtk::Stack, message: &adw::StatusPage, library: &Library) {
         Page::Loading => return pages.set_visible_child_name("loading"),
         Page::NoFolder => (
             "folder-symbolic",
-            "No wallpaper folder",
-            "Add a folder with the Folders button.".to_owned(),
+            tr("No wallpaper folder"),
+            tr("Add a folder with the Folders button.").to_owned(),
         ),
         Page::Unreadable => (
             "dialog-warning-symbolic",
-            "Cannot read the wallpaper folders",
+            trn(
+                "Cannot read the wallpaper folder",
+                "Cannot read the wallpaper folders",
+                library.scan_problems.len(),
+            ),
             describe_problems(library),
         ),
         Page::Empty => (
             "folder-pictures-symbolic",
-            "No wallpapers found",
-            "Add images or videos to your folders, then refresh.".to_owned(),
+            tr("No wallpapers found"),
+            tr("Add images or videos to your folders, then refresh.").to_owned(),
         ),
         Page::NoMatch => (
             "system-search-symbolic",
-            "No matching wallpapers",
-            "Change the search or show all wallpapers.".to_owned(),
+            tr("No matching wallpapers"),
+            tr("Change the search or show all wallpapers.").to_owned(),
         ),
     };
     message.set_icon_name(Some(icon));
@@ -233,7 +238,10 @@ fn describe_problems(library: &Library) -> String {
 
 fn show_problem(banner: &adw::Banner, library: &Library) {
     let text = match &library.settings_problem {
-        Some(problem) => Some(format!("{}. {}", problem.reason, problem.help)),
+        Some(problem) => Some(trf(
+            "{reason}. {help}",
+            &[("reason", &problem.reason), ("help", &problem.help)],
+        )),
         // With nothing to list, the page itself explains them.
         None if library.wallpapers.is_empty() || library.scan_problems.is_empty() => None,
         None => Some(describe_problems(library)),
@@ -256,7 +264,10 @@ fn targeted(store: &Store) -> gtk::Label {
                 Target::AllMonitors => None,
                 Target::Monitors(names) => {
                     let names: Vec<_> = names.iter().map(String::as_str).collect();
-                    Some(format!("Choosing for {}", names.join(", ")))
+                    Some(trf(
+                        "Choosing for {monitors}",
+                        &[("monitors", &names.join(", "))],
+                    ))
                 }
             };
             label.set_visible(text.is_some());
@@ -269,7 +280,7 @@ fn targeted(store: &Store) -> gtk::Label {
 /// Search, favourites, folders and refresh.
 fn toolbar(store: &Store, scanner: &Scanner) -> gtk::Box {
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search by name or folder")
+        .placeholder_text(tr("Search by name or folder"))
         .hexpand(true)
         .build();
     search.connect_search_changed(glib::clone!(
@@ -283,7 +294,7 @@ fn toolbar(store: &Store, scanner: &Scanner) -> gtk::Box {
 
     let favourites = gtk::ToggleButton::builder()
         .icon_name("starred-symbolic")
-        .tooltip_text("Show favourites only")
+        .tooltip_text(tr("Show favourites only"))
         .build();
     favourites.connect_toggled(glib::clone!(
         #[strong]
@@ -296,7 +307,7 @@ fn toolbar(store: &Store, scanner: &Scanner) -> gtk::Box {
 
     let refresh = gtk::Button::builder()
         .icon_name("view-refresh-symbolic")
-        .tooltip_text("Look for new wallpapers")
+        .tooltip_text(tr("Look for new wallpapers"))
         .build();
     refresh.connect_clicked(glib::clone!(
         #[strong]
@@ -329,8 +340,8 @@ fn folders_button(store: &Store, scanner: &Scanner) -> gtk::MenuButton {
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
-    list.set_placeholder(Some(&gtk::Label::new(Some("No folder"))));
-    let add = gtk::Button::with_label("Add folder…");
+    list.set_placeholder(Some(&gtk::Label::new(Some(tr("No folder")))));
+    let add = gtk::Button::with_label(tr("Add folder…"));
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     content.set_width_request(320);
     content.append(&list);
@@ -346,7 +357,7 @@ fn folders_button(store: &Store, scanner: &Scanner) -> gtk::MenuButton {
             let window = button.root().and_downcast::<gtk::Window>();
             popover.popdown();
             let dialog = gtk::FileDialog::builder()
-                .title("Add a wallpaper folder")
+                .title(tr("Add a wallpaper folder"))
                 .build();
             let scanner = scanner.clone();
             dialog.select_folder(window.as_ref(), gio::Cancellable::NONE, move |folder| {
@@ -378,7 +389,7 @@ fn folders_button(store: &Store, scanner: &Scanner) -> gtk::MenuButton {
 
     gtk::MenuButton::builder()
         .icon_name("folder-symbolic")
-        .tooltip_text("Folders")
+        .tooltip_text(tr("Folders"))
         .popover(&popover)
         .build()
 }
@@ -390,7 +401,7 @@ fn folder_row(scanner: &Scanner, folder: PathBuf) -> adw::ActionRow {
         .build();
     let remove = gtk::Button::builder()
         .icon_name("list-remove-symbolic")
-        .tooltip_text("Remove from the library; the files are kept")
+        .tooltip_text(tr("Remove from the library; the files are kept"))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();
@@ -523,9 +534,9 @@ fn find(tiles: &Tiles, item: &gtk::ListItem) -> Option<Rc<Tile>> {
 /// A filled star for a favourite, and what a click would do.
 fn mark(star: &gtk::Button, favourite: bool) {
     let (icon, action) = if favourite {
-        ("starred-symbolic", "Remove from favourites")
+        ("starred-symbolic", tr("Remove from favourites"))
     } else {
-        ("non-starred-symbolic", "Add to favourites")
+        ("non-starred-symbolic", tr("Add to favourites"))
     };
     star.set_icon_name(icon);
     star.set_tooltip_text(Some(action));
@@ -876,7 +887,7 @@ mod tests {
         // Alone, the whole page does.
         view.scanner.remove_folder(&desktop.home().join("Pictures"));
         until("the page reports it", || {
-            view.page() == "message" && view.message() == "Cannot read the wallpaper folders"
+            view.page() == "message" && view.message() == "Cannot read the wallpaper folder"
         });
         assert!(!banner.is_revealed());
     }

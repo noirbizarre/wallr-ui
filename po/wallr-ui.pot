@@ -1,0 +1,881 @@
+# The messages of wallr-ui. Written by `mise l10n:update`: do not edit.
+msgid ""
+msgstr ""
+"Project-Id-Version: wallr-ui\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/error.rs
+msgid "failed to access `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "cannot reach the wallr daemon at `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Start it with `wallr daemon`, then retry."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot reach the wallr daemon at `{path}`, and there is no `wallr` command in PATH"
+msgstr ""
+
+#: src/error.rs
+msgid "Install wallr, or if it is installed elsewhere, run `wallr daemon` from there."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot read the preferences `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Fix or delete the file, then restart wallr-ui. It is not changed until then."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot save the preferences `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Check that you can write to this file and that the disk is not full."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot read the wallr configuration `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Fix the YAML in the file, then retry."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot change the wallr configuration `{path}` without rewriting it"
+msgstr ""
+
+#: src/error.rs
+msgid "Write the `wallpaper` and `daemon` sections as indented keys, then retry."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot save the wallr configuration `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "the wallpaper path `{path}` cannot be written to wallr's configuration"
+msgstr ""
+
+#: src/error.rs
+msgid "Rename the file or its folder, without `$` and as valid UTF-8."
+msgstr ""
+
+#: src/error.rs
+msgid "neither WALLR_CONFIG, XDG_CONFIG_HOME nor HOME is set, so there is no file to save to"
+msgstr ""
+
+#: src/error.rs
+msgid "Start wallr-ui from your desktop session, or set HOME."
+msgstr ""
+
+#: src/error.rs
+msgid "the wallr socket path uses ${name}, which is not set"
+msgstr ""
+
+#: src/error.rs
+msgid "Set it for wallr-ui, or change `daemon.socket` in wallr's configuration."
+msgstr ""
+
+#: src/error.rs
+msgid "the wallr socket path `{path}` has a malformed `${...}` reference"
+msgstr ""
+
+#: src/error.rs
+msgid "Fix `daemon.socket` in wallr's configuration, or `WALLR_SOCKET`."
+msgstr ""
+
+#: src/error.rs
+msgid "the wallr daemon did not answer `{command}` in time"
+msgstr ""
+
+#: src/error.rs
+msgid "It may be busy loading a wallpaper. Restart it if this persists."
+msgstr ""
+
+#: src/error.rs
+msgid "the connection to the wallr daemon closed during `{command}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Check that `wallr daemon` is still running."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot read the answer to `{command}`: {detail}"
+msgstr ""
+
+#: src/error.rs
+msgid "This wallr version may word its answers differently. Report the problem."
+msgstr ""
+
+#: src/error.rs
+msgid "wallr rejected `{command}`: {message}"
+msgstr ""
+
+#: src/error.rs
+msgid "Correct what wallr reports, then retry."
+msgstr ""
+
+#: src/error.rs
+msgid "this wallr daemon does not support `{command}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Upgrade wallr, then restart its daemon."
+msgstr ""
+
+#: src/error.rs
+msgid "wallr {version} is older than {minimum}, the oldest version wallr-ui supports"
+msgstr ""
+
+#: src/error.rs
+msgid "the wallpaper path `{path}` is not valid UTF-8"
+msgstr ""
+
+#: src/error.rs
+msgid "Rename the file or its folder."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot read the folder `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Check that it exists and that you can read it, or remove it from the library."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot read the image `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "Check that the file is a complete PNG, JPEG, WebP or GIF image."
+msgstr ""
+
+#: src/error.rs
+msgid "cannot read the library settings `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "cannot save the library settings `{path}`"
+msgstr ""
+
+#: src/error.rs
+msgid "neither XDG_CONFIG_HOME nor HOME is set, so wallr-ui cannot save its own files"
+msgstr ""
+
+#: src/error.rs
+msgid "XDG_RUNTIME_DIR is not set, so the wallr socket cannot be located"
+msgstr ""
+
+#: src/error.rs
+msgid "Start wallr-ui from your desktop session, or set XDG_RUNTIME_DIR."
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Brightness"
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Contrast"
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Saturation"
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Gamma"
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Blur"
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Grayscale"
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Sepia"
+msgstr ""
+
+#: src/state/effects.rs
+msgid "Vignette"
+msgstr ""
+
+#: src/state/settings.rs
+msgid "Fill"
+msgstr ""
+
+#: src/state/settings.rs
+msgid "Fit"
+msgstr ""
+
+#: src/state/settings.rs
+msgid "Stretch"
+msgstr ""
+
+#: src/state/settings.rs
+msgid "Center"
+msgstr ""
+
+#: src/state/settings.rs
+msgid "Tile"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Fade"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Wipe"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Slide"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Wave"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Grow"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Outer"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Liquid glass"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Cross zoom"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "RGB glitch"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Liquid warp"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Light sweep"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Mosaic dissolve"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Ripple wipe"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Doorway"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Swirl"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Pixelize"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Tracing"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Character trace"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Colony"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Angle"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Origin from the left"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Origin from the top"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Edge softness"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Wave frequency"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Wave amplitude"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Intensity"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Linear"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Ease in"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Ease out"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Ease in and out"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Bezier"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Left"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Right"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Up"
+msgstr ""
+
+#: src/state/transition.rs
+msgid "Down"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Save writes one scaling mode and frame rate limit for all monitors, not one for each."
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Save does not write the transition: wallr's configuration has no setting for it."
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Unapplied changes"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Cancel"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Apply"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Save"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Write to wallr's configuration file"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Unsaved image effects"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Applied, not saved"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Unapplied changes. Cancel is not possible: the previous wallpapers are not known."
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Saved, not applied"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Saving crashed"
+msgstr ""
+
+#: src/ui/actions.rs
+#: src/ui/connection.rs
+#: src/ui/previewer.rs
+msgid "Retry, and report the problem if it happens again."
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Reloading wallr crashed"
+msgstr ""
+
+#: src/ui/connection.rs
+msgid "The connection check crashed"
+msgstr ""
+
+#: src/ui/effects.rs
+msgid "All monitors. Displayed after Save"
+msgstr ""
+
+#: src/ui/effects.rs
+msgid "Image effects"
+msgstr ""
+
+#: src/ui/effects.rs
+msgid "Reset"
+msgstr ""
+
+#: src/ui/effects.rs
+msgid "Remove all effects"
+msgstr ""
+
+#: src/ui/effects.rs
+#: src/ui/library.rs
+msgid "{reason}. {help}"
+msgstr ""
+
+#: src/ui/effects.rs
+msgid "Reading the image effects crashed"
+msgstr ""
+
+#: src/ui/effects.rs
+msgid "Report the problem."
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Looking for wallpapers…"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "No wallpaper folder"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Add a folder with the Folders button."
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Cannot read the wallpaper folder"
+msgid_plural "Cannot read the wallpaper folders"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/library.rs
+msgid "No wallpapers found"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Add images or videos to your folders, then refresh."
+msgstr ""
+
+#: src/ui/library.rs
+msgid "No matching wallpapers"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Change the search or show all wallpapers."
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Choosing for {monitors}"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Search by name or folder"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Show favourites only"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Look for new wallpapers"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "No folder"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Add folder…"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Add a wallpaper folder"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Folders"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Remove from the library; the files are kept"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Remove from favourites"
+msgstr ""
+
+#: src/ui/library.rs
+msgid "Add to favourites"
+msgstr ""
+
+#: src/ui/mod.rs
+msgid "{error}: {cause}"
+msgstr ""
+
+#: src/ui/monitors.rs
+msgid "Monitors"
+msgstr ""
+
+#: src/ui/monitors.rs
+msgid "All monitors"
+msgstr ""
+
+#: src/ui/monitors.rs
+msgid "Last recorded: {file}"
+msgstr ""
+
+#: src/ui/monitors.rs
+msgid "Not connected"
+msgstr ""
+
+#: src/ui/monitors.rs
+msgid "Chosen: {file}"
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Handling the preferences crashed"
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Restart wallr-ui, and report the problem if it happens again."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "No wallpaper selected"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Choose one in the library."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Scaling"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Frame rate limit"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "0 keeps wallr's setting"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Sending to the monitors…"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Applying…"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Restoring the previous wallpapers…"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Applied."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Not applied. The preview waits for the wallr daemon."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Not applied. The preview failed."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Not applied. Apply failed."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Not applied. Cancel failed."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Previewed on the monitors. Not applied."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Not applied. Preview is turned off in Settings."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Not applied."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "The wallpapers displayed before the preview are not known."
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "{monitor}: {file}"
+msgstr ""
+
+#: src/ui/preview.rs
+msgid "Before the preview\n{wallpapers}\nCancel restores them with Fill scaling and wallr's frame rate."
+msgstr ""
+
+#: src/ui/previewer.rs
+msgid "Sending to the monitors crashed"
+msgstr ""
+
+#: src/ui/scanner.rs
+msgid "Reading the library crashed"
+msgstr ""
+
+#: src/ui/scanner.rs
+msgid "Refresh, and report the problem if it happens again."
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Follow the system"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Light"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Dark"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Check again"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "wallr daemon"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Status"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Socket"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Version"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Supported version"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Custom transitions"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Playback"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Warning"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Last connection problem"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Unknown"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Running"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Paused"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "These preferences do not change wallr's configuration."
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Color scheme"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Preview wallpapers when selected"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Each preview runs your wallr hooks and reload commands, and is added to wallr's history. When off, the monitors change on Apply or Play transition only."
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Preferences are not saved"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Checking…"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Connected"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "Yes"
+msgstr ""
+
+#: src/ui/settings.rs
+msgid "No, this needs wallr {version} or newer"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Not saved: wallr's configuration has no transition setting"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Transition"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Effect"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Duration"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "In milliseconds"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Easing"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Direction"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "In degrees. -1 uses the direction or the origin"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Play transition"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Try on the monitors"
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "The monitors turn black, then play it. This runs your hooks."
+msgstr ""
+
+#: src/ui/transition.rs
+msgid "Resume playback to try it."
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Library"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Preview"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Settings"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Saved to wallr's configuration"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Retry"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Save failed"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Image effects saved, but not displayed"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "{what}: {reason}. {help}"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "The wallr daemon is not available"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "The wallr daemon is too old"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Dismiss"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "The preview failed"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Apply failed"
+msgstr ""
+
+#: src/ui/window.rs
+msgid "Cancel failed"
+msgstr ""
+
+#: src/wallr/client.rs
+msgid "no text"
+msgstr ""
+
+#: src/wallr/client.rs
+msgid "it is larger than 1 MiB"
+msgstr ""
+
+#: src/wallr/protocol.rs
+msgid "unexpected text `{text}`"
+msgstr ""

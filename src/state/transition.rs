@@ -4,30 +4,31 @@
 //! configuration file, so what it offers is written down here. See
 //! `docs/wallr-gaps.md`.
 
+use crate::i18n::noop;
 use std::collections::BTreeMap;
 
 /// wallr's built-in transitions, by wire name and label. All of them exist since
 /// wallr 0.9.0, the oldest release wallr-ui accepts.
 pub(crate) const BUILT_IN: [(&str, &str); 19] = [
-    ("fade", "Fade"),
-    ("wipe", "Wipe"),
-    ("slide", "Slide"),
-    ("wave", "Wave"),
-    ("grow", "Grow"),
-    ("outer", "Outer"),
-    ("liquid_glass", "Liquid glass"),
-    ("cross_zoom", "Cross zoom"),
-    ("rgb_glitch", "RGB glitch"),
-    ("liquid_warp", "Liquid warp"),
-    ("light_sweep", "Light sweep"),
-    ("mosaic_dissolve", "Mosaic dissolve"),
-    ("ripple_wipe", "Ripple wipe"),
-    ("doorway", "Doorway"),
-    ("swirl", "Swirl"),
-    ("pixelize", "Pixelize"),
-    ("tracing", "Tracing"),
-    ("character_trace", "Character trace"),
-    ("colony", "Colony"),
+    ("fade", noop("Fade")),
+    ("wipe", noop("Wipe")),
+    ("slide", noop("Slide")),
+    ("wave", noop("Wave")),
+    ("grow", noop("Grow")),
+    ("outer", noop("Outer")),
+    ("liquid_glass", noop("Liquid glass")),
+    ("cross_zoom", noop("Cross zoom")),
+    ("rgb_glitch", noop("RGB glitch")),
+    ("liquid_warp", noop("Liquid warp")),
+    ("light_sweep", noop("Light sweep")),
+    ("mosaic_dissolve", noop("Mosaic dissolve")),
+    ("ripple_wipe", noop("Ripple wipe")),
+    ("doorway", noop("Doorway")),
+    ("swirl", noop("Swirl")),
+    ("pixelize", noop("Pixelize")),
+    ("tracing", noop("Tracing")),
+    ("character_trace", noop("Character trace")),
+    ("colony", noop("Colony")),
 ];
 
 /// wallr's own bound on `duration_ms`.
@@ -136,13 +137,13 @@ impl Parameter {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Angle => "Angle",
-            Self::OriginX => "Origin from the left",
-            Self::OriginY => "Origin from the top",
-            Self::Softness => "Edge softness",
-            Self::Frequency => "Wave frequency",
-            Self::Amplitude => "Wave amplitude",
-            Self::Intensity => "Intensity",
+            Self::Angle => noop("Angle"),
+            Self::OriginX => noop("Origin from the left"),
+            Self::OriginY => noop("Origin from the top"),
+            Self::Softness => noop("Edge softness"),
+            Self::Frequency => noop("Wave frequency"),
+            Self::Amplitude => noop("Wave amplitude"),
+            Self::Intensity => noop("Intensity"),
         }
     }
 
@@ -204,11 +205,11 @@ impl Easing {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Linear => "Linear",
-            Self::EaseIn => "Ease in",
-            Self::EaseOut => "Ease out",
-            Self::EaseInOut => "Ease in and out",
-            Self::Bezier => "Bezier",
+            Self::Linear => noop("Linear"),
+            Self::EaseIn => noop("Ease in"),
+            Self::EaseOut => noop("Ease out"),
+            Self::EaseInOut => noop("Ease in and out"),
+            Self::Bezier => noop("Bezier"),
         }
     }
 }
@@ -236,10 +237,10 @@ impl Direction {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Left => "Left",
-            Self::Right => "Right",
-            Self::Up => "Up",
-            Self::Down => "Down",
+            Self::Left => noop("Left"),
+            Self::Right => noop("Right"),
+            Self::Up => noop("Up"),
+            Self::Down => noop("Down"),
         }
     }
 }

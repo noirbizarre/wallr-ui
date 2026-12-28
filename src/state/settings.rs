@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use super::library::Format;
 use super::transition::Transition;
+use crate::i18n::noop;
 
 /// What one monitor, or every monitor, should display.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -156,11 +157,11 @@ impl ScalingMode {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Fill => "Fill",
-            Self::Fit => "Fit",
-            Self::Stretch => "Stretch",
-            Self::Center => "Center",
-            Self::Tile => "Tile",
+            Self::Fill => noop("Fill"),
+            Self::Fit => noop("Fit"),
+            Self::Stretch => noop("Stretch"),
+            Self::Center => noop("Center"),
+            Self::Tile => noop("Tile"),
         }
     }
 }

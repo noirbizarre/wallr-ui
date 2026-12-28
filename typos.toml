@@ -2,6 +2,8 @@
 extend-exclude = [
   # Short SHAs in the changelog and the lockfiles read as typos.
   "Cargo.lock",
+  # Translations are not in English.
+  "po/*.po",
   "mise.lock",
   "CHANGELOG.md",
   # Snapshots record output verbatim, including any deliberate typo under test.

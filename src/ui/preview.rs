@@ -10,6 +10,7 @@ use adw::{glib, gtk};
 
 use super::store::Store;
 use super::{effects, monitors, thumbnails, transition};
+use crate::i18n::{tr, trf};
 use crate::state::{Action, AppState, Connection, Format, ScalingMode};
 
 /// Large enough for the whole window.
@@ -18,8 +19,8 @@ const SIZE: u32 = 1600;
 pub(crate) fn build(store: &Store) -> gtk::ScrolledWindow {
     let empty = adw::StatusPage::builder()
         .icon_name("image-x-generic-symbolic")
-        .title("No wallpaper selected")
-        .description("Choose one in the library.")
+        .title(tr("No wallpaper selected"))
+        .description(tr("Choose one in the library."))
         .build();
 
     let picture = gtk::Picture::builder()
@@ -120,9 +121,9 @@ fn controls(store: &Store) -> gtk::Box {
     // Set while the controls show another choice, which is not an edit: it
     // would copy one monitor's settings to every targeted one.
     let syncing = Rc::new(Cell::new(false));
-    let labels = ScalingMode::ALL.map(ScalingMode::label);
+    let labels = ScalingMode::ALL.map(|mode| tr(mode.label()));
     let scaling = adw::ComboRow::builder()
-        .title("Scaling")
+        .title(tr("Scaling"))
         .model(&gtk::StringList::new(&labels))
         .build();
     scaling.connect_selected_notify(glib::clone!(
@@ -140,8 +141,8 @@ fn controls(store: &Store) -> gtk::Box {
     ));
     // 240 is the most wallr accepts.
     let fps = adw::SpinRow::with_range(0.0, 240.0, 1.0);
-    fps.set_title("Frame rate limit");
-    fps.set_subtitle("0 keeps wallr's setting");
+    fps.set_title(tr("Frame rate limit"));
+    fps.set_subtitle(tr("0 keeps wallr's setting"));
     fps.connect_value_notify(glib::clone!(
         #[strong]
         store,
@@ -204,22 +205,22 @@ fn controls(store: &Store) -> gtk::Box {
 fn describe(state: &AppState) -> &'static str {
     let preview = &state.preview;
     match preview.running() {
-        Some(Action::Preview) => "Sending to the monitors…",
-        Some(Action::Apply) => "Applying…",
-        Some(Action::Cancel) => "Restoring the previous wallpapers…",
-        None if !state.workflow.has_unapplied_changes() => "Applied.",
+        Some(Action::Preview) => tr("Sending to the monitors…"),
+        Some(Action::Apply) => tr("Applying…"),
+        Some(Action::Cancel) => tr("Restoring the previous wallpapers…"),
+        None if !state.workflow.has_unapplied_changes() => tr("Applied."),
         None if state.connection != Connection::Reachable => {
-            "Not applied. The preview waits for the wallr daemon."
+            tr("Not applied. The preview waits for the wallr daemon.")
         }
         None => match preview.problem() {
-            Some((Action::Preview, _)) => "Not applied. The preview failed.",
-            Some((Action::Apply, _)) => "Not applied. Apply failed.",
-            Some((Action::Cancel, _)) => "Not applied. Cancel failed.",
-            None if state.previews_draft() => "Previewed on the monitors. Not applied.",
+            Some((Action::Preview, _)) => tr("Not applied. The preview failed."),
+            Some((Action::Apply, _)) => tr("Not applied. Apply failed."),
+            Some((Action::Cancel, _)) => tr("Not applied. Cancel failed."),
+            None if state.previews_draft() => tr("Previewed on the monitors. Not applied."),
             None if !state.preferences.preview_on_select => {
-                "Not applied. Preview is turned off in Settings."
+                tr("Not applied. Preview is turned off in Settings.")
             }
-            None => "Not applied.",
+            None => tr("Not applied."),
         },
     }
 }
@@ -228,18 +229,21 @@ fn describe(state: &AppState) -> &'static str {
 fn describe_previous(state: &AppState) -> Option<String> {
     let previous = state.preview.previous()?;
     if previous.is_empty() {
-        return Some("The wallpapers displayed before the preview are not known.".into());
+        return Some(tr("The wallpapers displayed before the preview are not known.").into());
     }
     let lines: Vec<_> = previous
         .iter()
         .map(|(monitor, path)| {
             let name = path.file_name().unwrap_or(path.as_os_str());
-            format!("{monitor}: {}", name.to_string_lossy())
+            trf(
+                "{monitor}: {file}",
+                &[("monitor", monitor), ("file", &name.to_string_lossy())],
+            )
         })
         .collect();
-    Some(format!(
-        "Before the preview\n{}\nCancel restores them with Fill scaling and wallr's frame rate.",
-        lines.join("\n")
+    Some(trf(
+        "Before the preview\n{wallpapers}\nCancel restores them with Fill scaling and wallr's frame rate.",
+        &[("wallpapers", &lines.join("\n"))],
     ))
 }
 

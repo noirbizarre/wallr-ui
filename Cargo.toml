@@ -88,6 +88,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 noyalib = "0.0.65"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+gettext = "0.4"
 
 [dev-dependencies]
 assert_cmd = "2"
@@ -96,3 +97,9 @@ tempfile = "3"
 insta = { version = "1", features = ["filters"] }
 rstest = "0.29"
 pretty_assertions = "1"
+polib = "0.3"
+proc-macro2 = "1"
+syn = "2"
+
+[build-dependencies]
+polib = "0.3"
