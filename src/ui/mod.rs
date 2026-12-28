@@ -6,11 +6,17 @@
 mod connection;
 mod library;
 mod preview;
+mod scanner;
 mod settings;
 mod store;
+mod thumbnails;
 mod window;
 
 use adw::prelude::*;
+use miette::Diagnostic;
+
+use crate::error::Error;
+use crate::state::Problem;
 
 /// The application identifier, also used as the Wayland `app_id`.
 pub(crate) const APP_ID: &str = "io.github.noirbizarre.WallrUi";
@@ -23,6 +29,19 @@ pub(crate) fn activate(app: &adw::Application) {
     }
 
     window::build(app).present();
+}
+
+/// Flatten an error into what a view can show: what failed and what to do.
+fn problem(error: &Error) -> Problem {
+    let reason = match std::error::Error::source(error) {
+        Some(source) => format!("{error}: {source}"),
+        None => error.to_string(),
+    };
+    let help = error
+        .help()
+        .map(|help| help.to_string())
+        .unwrap_or_default();
+    Problem { reason, help }
 }
 
 #[cfg(test)]

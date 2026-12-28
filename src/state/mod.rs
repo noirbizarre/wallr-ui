@@ -5,10 +5,12 @@
 //! `tests/architecture.rs` enforces it.
 
 mod daemon;
+mod library;
 mod settings;
 mod workflow;
 
 pub(crate) use daemon::{Daemon, Monitor, Playback, Report, Version};
+pub(crate) use library::{Filter, Format, Library, Page, Problem, Wallpaper};
 pub(crate) use settings::ScalingMode;
 pub(crate) use workflow::Workflow;
 
@@ -22,8 +24,9 @@ pub(crate) struct AppState {
     pub(crate) daemon: Daemon,
     /// The connected outputs, as wallr reports them.
     pub(crate) monitors: Vec<Monitor>,
-    /// Edited by the draft preview, issue #6.
+    /// The draft's wallpaper is the one selected in the library.
     pub(crate) workflow: Workflow,
+    pub(crate) library: Library,
 }
 
 /// Whether the wallr daemon can be reached.

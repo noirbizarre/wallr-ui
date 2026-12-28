@@ -5,10 +5,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::{gio, glib};
-use miette::Diagnostic;
 
+use super::problem;
 use super::store::Store;
-use crate::state::{AppState, Connection};
+use crate::state::{AppState, Connection, Problem};
 use crate::{error, wallr};
 
 /// Often enough to notice a restart, rare enough to cost nothing.
@@ -73,16 +73,9 @@ impl Poller {
     }
 }
 
-/// Flatten an error into what a view can show: what failed and what to do.
+/// Record why the daemon cannot be used.
 fn failed(state: &mut AppState, error: &error::Error) {
-    let reason = match std::error::Error::source(error) {
-        Some(source) => format!("{error}: {source}"),
-        None => error.to_string(),
-    };
-    let help = error
-        .help()
-        .map(|help| help.to_string())
-        .unwrap_or_default();
+    let Problem { reason, help } = problem(error);
     match error {
         error::Error::UnsupportedVersion { version, .. } => {
             state.daemon_lost(reason.clone(), help.clone());

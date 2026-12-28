@@ -24,7 +24,7 @@ checks is a comment, and it will be violated.
 1. **`state/` uses no GTK, files or sockets** — enforced by `tests/architecture.rs`.
 2. **Only `wallr/` opens the daemon socket, and it writes no files** — enforced by
    `tests/architecture.rs`.
-3. **`config/` uses no GTK or sockets** — enforced by `tests/architecture.rs`.
+3. **`config/` and `library/` use no GTK or sockets** — enforced by `tests/architecture.rs`.
 4. **Views do no file or socket access** — enforced by `tests/architecture.rs`.
 5. **Applying never marks settings as saved, and saving never marks them as
    applied** — enforced by the tests in `src/state/workflow.rs`.
@@ -39,6 +39,7 @@ src/
 ├── state/            what the UI knows
 │   ├── mod.rs        AppState: connection, daemon, monitors, workflow
 │   ├── daemon.rs     what the daemon reports
+│   ├── library.rs    wallpapers, filtering, favourites
 │   ├── settings.rs   wallpaper, target monitors, scaling mode
 │   └── workflow.rs   draft, applied and persisted settings
 ├── wallr/            the wallr daemon integration
@@ -47,11 +48,17 @@ src/
 │   ├── protocol.rs   commands and answer readers
 │   └── socket.rs     where the socket is
 ├── config/           wallr's configuration file
+├── library/          the wallpaper files
+│   ├── scan.rs       finds them in the folders
+│   ├── thumbnail.rs  reduced copies of the images
+│   └── settings.rs   the folders and favourites, in wallr-ui/library.json
 └── ui/               the GTK4 and libadwaita interface
     ├── mod.rs        application activation
     ├── store.rs      holds AppState and notifies the views
     ├── connection.rs polls the daemon
     ├── window.rs     view switcher and connection banner
+    ├── scanner.rs    scans the library and saves its settings
+    ├── thumbnails.rs loads thumbnails in the background
     └── library.rs, preview.rs, settings.rs    one per view
 tests/
 └── architecture.rs   the module boundaries

@@ -41,6 +41,11 @@ impl Store {
         }
     }
 
+    /// Look at the state without copying it.
+    pub(crate) fn read<T>(&self, look: impl FnOnce(&AppState) -> T) -> T {
+        look(&self.0.state.borrow())
+    }
+
     /// A copy, so that no borrow is held while a listener runs: a widget signal
     /// fired by a listener may well update the state again.
     fn snapshot(&self) -> AppState {

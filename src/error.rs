@@ -169,6 +169,70 @@ pub(crate) enum Error {
         path: String,
     },
 
+    /// A library folder cannot be listed.
+    #[error("cannot read the folder `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::library::unreadable_folder),
+        help("Check that it exists and that you can read it, or remove it from the library.")
+    )]
+    UnreadableFolder {
+        /// The folder.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// A wallpaper cannot be decoded.
+    #[error("cannot read the image `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::library::unreadable_image),
+        help("Check that the file is a complete PNG, JPEG, WebP or GIF image.")
+    )]
+    UnreadableImage {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        source: image::ImageError,
+    },
+
+    /// The file holding folders and favourites is not valid.
+    #[error("cannot read the library settings `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::library::invalid_settings),
+        help("Fix or delete the file, then restart wallr-ui. It is not changed until then.")
+    )]
+    InvalidLibrary {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        source: serde_json::Error,
+    },
+
+    /// Folders or favourites could not be written.
+    #[error("cannot save the library settings `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::library::not_saved),
+        help("Check that you can write to this file and that the disk is not full.")
+    )]
+    LibraryNotSaved {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// There is nowhere to keep the library settings.
+    #[error("neither XDG_CONFIG_HOME nor HOME is set, so folders and favourites cannot be saved")]
+    #[diagnostic(
+        code(wallr_ui::library::no_config_dir),
+        help("Start wallr-ui from your desktop session, or set HOME.")
+    )]
+    NoConfigDir,
+
     /// The socket cannot be located.
     #[error("XDG_RUNTIME_DIR is not set, so the wallr socket cannot be located")]
     #[diagnostic(

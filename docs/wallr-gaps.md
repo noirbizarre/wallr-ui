@@ -106,3 +106,14 @@ On a configuration screen, the user's edits are previewed on the monitors.
 - Source: the [command definition](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22) does not reject unknown fields.
 - Workaround: wallr-ui refuses daemons older than wallr 0.9.0.
 - Capability to contribute: reject unknown fields, or report the supported options.
+
+## No command lists the available wallpapers
+
+- Effect on the user: they choose their wallpaper folders in wallr-ui, and their folders and favourites are known to
+  wallr-ui only.
+- Sources:
+  - the [list of commands](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22),
+  - the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md),
+    which has no wallpaper folder setting.
+- Workaround: wallr-ui reads the folders itself and saves them with the favourites in `wallr-ui/library.json`.
+- Capability to contribute: not decided.

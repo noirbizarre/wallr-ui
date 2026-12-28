@@ -4,6 +4,7 @@ use adw::glib;
 use adw::prelude::*;
 
 use super::connection::Poller;
+use super::scanner::Scanner;
 use super::store::Store;
 use super::{library, preview, settings};
 use crate::state::Connection;
@@ -12,15 +13,22 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     let store = Store::default();
     let poller = Poller::new(store.clone());
 
+    let scanner = Scanner::new(store.clone());
+
     let views = adw::ViewStack::new();
+    let open_preview = glib::clone!(
+        #[weak]
+        views,
+        move || views.set_visible_child_name("preview")
+    );
     views.add_titled_with_icon(
-        &library::build(),
+        &library::build(&store, &scanner, open_preview),
         Some("library"),
         "Library",
         "view-grid-symbolic",
     );
     views.add_titled_with_icon(
-        &preview::build(),
+        &preview::build(&store),
         Some("preview"),
         "Preview",
         "image-x-generic-symbolic",
@@ -71,6 +79,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     window.add_breakpoint(narrow);
 
     poller.follow(&window);
+    scanner.start();
     window
 }
 
