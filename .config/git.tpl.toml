@@ -1,0 +1,35 @@
+#:schema https://noirbizarre.github.io/git-tpl/project.schema.json
+# git-tpl — https://noirbizarre.github.io/git-tpl/reference/configuration/
+#
+# This file is versioned with the project. Edit an answer and run
+# `git tpl update` to re-render the template with it.
+
+[template]
+source = "https://github.com/noirbizarre/rust.tpl"
+
+[answers]
+archive = false
+aur = true
+aur_package_name = "wallr-ui-bin"
+author = "Axel Haustant"
+bin_name = "wallr-ui"
+categories = ["gui"]
+copyright_holder = "Axel Haustant"
+copyright_year = "2026"
+crate = "wallr-ui"
+description = "GTK UI for wallr"
+docs = false
+gh_ship_token_mode = "app"
+homebrew = false
+keywords = "wallr,wallpaper,wayland,gtk"
+kind = "binary"
+logos = []
+man_pages = false
+mbx = false
+msrv = false
+owner = "noirbizarre"
+platforms = ["linux"]
+publish = false
+rolling_prerelease = false
+service = false
+targets = ["x86_64-unknown-linux-gnu"]
