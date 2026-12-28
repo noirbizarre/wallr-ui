@@ -1,7 +1,7 @@
 //! Holds the application state and tells the views when it changes.
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use crate::state::AppState;
 
@@ -14,6 +14,16 @@ type Listener = Box<dyn Fn(&AppState)>;
 #[derive(Clone, Default)]
 pub(crate) struct Store(Rc<Inner>);
 
+/// A handle that does not keep the state alive, for listeners that change it.
+#[derive(Clone)]
+pub(crate) struct WeakStore(Weak<Inner>);
+
+impl WeakStore {
+    pub(crate) fn upgrade(&self) -> Option<Store> {
+        self.0.upgrade().map(Store)
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     state: RefCell<AppState>,
@@ -21,6 +31,10 @@ struct Inner {
 }
 
 impl Store {
+    pub(crate) fn downgrade(&self) -> WeakStore {
+        WeakStore(Rc::downgrade(&self.0))
+    }
+
     /// Call `listener` now, and again after every change.
     pub(crate) fn subscribe(&self, listener: impl Fn(&AppState) + 'static) {
         listener(&self.snapshot());

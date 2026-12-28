@@ -160,10 +160,6 @@ pub(crate) enum Error {
         code(wallr_ui::wallr::unsendable_path),
         help("Rename the file or its folder.")
     )]
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "raised by the draft preview, issue #6")
-    )]
     UnsendablePath {
         /// The path, with the invalid bytes replaced.
         path: String,

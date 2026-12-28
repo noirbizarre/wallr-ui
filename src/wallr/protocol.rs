@@ -19,14 +19,12 @@ pub(super) enum Command<'a> {
     HistoryList {
         limit: usize,
     },
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "sent by the draft preview, issue #6")
-    )]
     Preview {
         path: &'a str,
         monitor: Option<&'a str>,
         scaling_mode: &'static str,
+        fps: Option<u32>,
+        duration_ms: u32,
         no_theme: bool,
     },
     #[cfg_attr(
@@ -56,10 +54,6 @@ pub(super) struct Response {
     pub(super) message: Option<String>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by the draft preview, issue #6")
-)]
 pub(super) fn scaling_mode(mode: ScalingMode) -> &'static str {
     match mode {
         ScalingMode::Fill => "fill",
@@ -232,12 +226,14 @@ mod tests {
             path: "/walls/a.jpg",
             monitor: Some("DP-1"),
             scaling_mode: scaling_mode(ScalingMode::Fit),
+            fps: Some(30),
+            duration_ms: 300,
             no_theme: true,
         };
 
         assert_eq!(
             serde_json::to_string(&command).unwrap(),
-            r#"{"command":"preview","path":"/walls/a.jpg","monitor":"DP-1","scaling_mode":"fit","no_theme":true}"#
+            r#"{"command":"preview","path":"/walls/a.jpg","monitor":"DP-1","scaling_mode":"fit","fps":30,"duration_ms":300,"no_theme":true}"#
         );
     }
 }

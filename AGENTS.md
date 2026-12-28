@@ -37,13 +37,14 @@ src/
 ├── cli.rs            argument types only
 ├── error.rs          the binary's error type
 ├── state/            what the UI knows
-│   ├── mod.rs        AppState: connection, daemon, monitors, workflow
+│   ├── mod.rs        AppState: connection, daemon, monitors, workflow, preview
 │   ├── daemon.rs     what the daemon reports
 │   ├── library.rs    wallpapers, filtering, favourites
-│   ├── settings.rs   wallpaper, target monitors, scaling mode
+│   ├── preview.rs    what to send to the monitors next, and what it replaced
+│   ├── settings.rs   wallpaper, target monitors, scaling mode, frame rate
 │   └── workflow.rs   draft, applied and persisted settings
 ├── wallr/            the wallr daemon integration
-│   ├── mod.rs        one poll of the daemon
+│   ├── mod.rs        one poll of the daemon, one preview
 │   ├── client.rs     requests over the socket
 │   ├── protocol.rs   commands and answer readers
 │   └── socket.rs     where the socket is
@@ -56,7 +57,8 @@ src/
     ├── mod.rs        application activation
     ├── store.rs      holds AppState and notifies the views
     ├── connection.rs polls the daemon
-    ├── window.rs     view switcher and connection banner
+    ├── previewer.rs  sends the draft to the monitors as it is edited
+    ├── window.rs     view switcher, connection and preview banners
     ├── scanner.rs    scans the library and saves its settings
     ├── thumbnails.rs loads thumbnails in the background
     └── library.rs, preview.rs, settings.rs    one per view

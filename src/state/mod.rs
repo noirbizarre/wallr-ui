@@ -6,12 +6,14 @@
 
 mod daemon;
 mod library;
+mod preview;
 mod settings;
 mod workflow;
 
 pub(crate) use daemon::{Daemon, Monitor, Playback, Report, Version};
 pub(crate) use library::{Filter, Format, Library, Page, Problem, Wallpaper};
-pub(crate) use settings::ScalingMode;
+pub(crate) use preview::{Displayed, Preview};
+pub(crate) use settings::{ScalingMode, Settings, Target};
 pub(crate) use workflow::Workflow;
 
 /// Everything the views render.
@@ -27,6 +29,7 @@ pub(crate) struct AppState {
     /// The draft's wallpaper is the one selected in the library.
     pub(crate) workflow: Workflow,
     pub(crate) library: Library,
+    pub(crate) preview: Preview,
 }
 
 /// Whether the wallr daemon can be reached.
@@ -51,6 +54,14 @@ pub(crate) enum Connection {
 }
 
 impl AppState {
+    /// The settings to preview now, if the daemon can take them.
+    pub(crate) fn next_preview(&self) -> Option<Settings> {
+        if self.connection != Connection::Reachable {
+            return None;
+        }
+        self.preview.next(self.workflow.draft()).cloned()
+    }
+
     /// Record a poll of a daemon that wallr-ui supports.
     pub(crate) fn daemon_answered(&mut self, report: Report) {
         self.connection = Connection::Reachable;
@@ -114,6 +125,19 @@ mod tests {
 
         assert_eq!(state.daemon.version, Some(VERSION));
         assert_eq!(state.monitors.len(), 1);
+    }
+
+    #[test]
+    fn a_draft_is_previewed_once_the_daemon_answers() {
+        let mut state = AppState::default();
+        state
+            .workflow
+            .edit(|draft| draft.wallpaper = Some("a.png".into()));
+        assert_eq!(state.next_preview(), None);
+
+        state.daemon_answered(report());
+
+        assert_eq!(state.next_preview().as_ref(), Some(state.workflow.draft()));
     }
 
     #[test]

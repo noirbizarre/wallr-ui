@@ -6,6 +6,7 @@
 mod connection;
 mod library;
 mod preview;
+mod previewer;
 mod scanner;
 mod settings;
 mod store;

@@ -6,7 +6,7 @@ use adw::prelude::*;
 use super::connection::Poller;
 use super::scanner::Scanner;
 use super::store::Store;
-use super::{library, preview, settings};
+use super::{library, preview, previewer, settings};
 use crate::state::Connection;
 
 pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
@@ -50,6 +50,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     let content = adw::ToolbarView::new();
     content.add_top_bar(&header);
     content.add_top_bar(&banner(&store, &poller));
+    content.add_top_bar(&preview_banner(&store));
     content.set_content(Some(&views));
     content.add_bottom_bar(&bottom_switcher);
 
@@ -78,6 +79,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     );
     window.add_breakpoint(narrow);
 
+    previewer::follow(&store);
     poller.follow(&window);
     scanner.start();
     window
@@ -104,6 +106,39 @@ fn banner(store: &Store, poller: &Poller) -> adw::Banner {
                 banner.set_title(title);
             }
             banner.set_revealed(title.is_some());
+        }
+    ));
+    banner
+}
+
+/// Above every view, since a selection in the library sends a preview.
+fn preview_banner(store: &Store) -> adw::Banner {
+    let banner = adw::Banner::builder()
+        .button_label("Retry")
+        // wallr's messages contain paths, which must not be parsed as markup.
+        .use_markup(false)
+        .build();
+    banner.connect_button_clicked(glib::clone!(
+        #[strong]
+        store,
+        move |_| store.update(|state| state.preview.retry())
+    ));
+    store.subscribe(glib::clone!(
+        #[weak]
+        banner,
+        move |state| {
+            // The connection banner already explains an unreachable daemon.
+            let problem = state
+                .preview
+                .problem()
+                .filter(|_| state.connection == Connection::Reachable);
+            if let Some(problem) = problem {
+                banner.set_title(&format!(
+                    "The preview failed: {}. {}",
+                    problem.reason, problem.help
+                ));
+            }
+            banner.set_revealed(problem.is_some());
         }
     ));
     banner
