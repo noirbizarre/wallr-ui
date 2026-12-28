@@ -1,0 +1,180 @@
+# Toolchain and task definitions.
+#
+# Tool versions are resolved to exact builds in `mise.lock`, which is committed.
+# CI installs from these two files, so local runs and CI runs use identical tool versions.
+#
+# Tools no CI job needs are declared on their own task rather than in `[tools]`,
+# because `mise install` — what CI runs — installs `[tools]` only.
+# It matters as cargo-binstall has no prebuilt artifact for some cargo tools,
+# so a global entry would make every CI job compile them from source.
+[settings]
+# Resolve tools through mise.lock and keep it updated.
+lockfile = true
+
+# Do not let mise adopt `rust-toolchain.toml`.
+# Rust is installed by rustup locally and by `dtolnay/rust-toolchain` in CI,
+# which handle per-job components and cross-compilation targets that mise does not.
+# Leaving both in charge would have mise shadow the toolchain CI just installed.
+idiomatic_version_file_enable_tools = []
+
+[tools]
+actionlint = "latest"
+# actionlint silently skips its shellcheck integration when the binary is absent
+shellcheck = "latest"
+prek = "latest"
+typos = "latest"
+git-cliff = "latest"
+cargo-binstall = "latest"
+"cargo:cargo-nextest" = "latest"
+"cargo:cargo-llvm-cov" = "latest"
+"cargo:git-tpl" = "latest"
+
+# --- begin project-specific tools ---
+# Add project-wide tools here; tools needed by only one task belong on that task.
+# --- end project-specific tools ---
+
+[hooks]
+postinstall = [
+  "prek install"
+]
+
+# --- Everyday ---------------------------------------------------------------
+[tasks.default]
+description = "Run format, lint, build and test"
+depends = ["format", "lint", "lint:actions", "lint:md", "build", "test"]
+
+[tasks.build]
+description = "Build the project"
+run = "cargo build --locked"
+sources = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "rust-toolchain.toml",
+  "mise.lock",
+  ".cargo/config",
+  ".cargo/config.toml",
+  "build.rs",
+  "src/**",
+]
+outputs = [
+  'target/debug/wallr-ui{% if os() == "windows" %}.exe{% endif %}',
+]
+
+[tasks.test]
+description = "Run tests (accepts nextest selectors)"
+raw_args = true
+run = "cargo nextest run --locked"
+
+[tasks.cover]
+description = "Run tests with coverage"
+raw_args = true
+run = "cargo llvm-cov nextest --locked"
+
+[tasks.format]
+description = "Format the code"
+run = "cargo fmt --all"
+
+[tasks."format:check"]
+description = "Check the formatting without rewriting"
+run = "cargo fmt --all -- --check"
+
+[tasks.lint]
+description = "Lint the code"
+run = "cargo clippy --locked --all-targets --all-features -- -D warnings"
+
+[tasks.spell]
+description = "Check spelling"
+run = "typos"
+
+[tasks."lint:actions"]
+description = "Lint the GitHub Actions workflows"
+# Suppressions live in .github/actionlint.yml rather than as flags here,
+# so this task and the prek hook cannot drift apart.
+run = "actionlint .github/workflows/*.yaml"
+
+[tasks."lint:md"]
+description = "Lint all project Markdown"
+# Install the native binary only for this task; keep its version aligned with
+# the rumdl pre-commit hook in prek.toml.
+tools = { rumdl = "0.3.2" }
+# The shared rumdl config excludes the generated root CHANGELOG.md.
+run = "rumdl check ."
+
+[tasks.snapshots]
+description = "Review and update insta snapshots interactively"
+# cargo-insta is declared here as only used once by this task
+tools = { "cargo:cargo-insta" = "latest" }
+run = "cargo insta review"
+
+[tasks.check]
+description = "Run every check that does not modify the working tree"
+depends = ["format:check", "lint", "lint:actions", "lint:md", "spell", "test"]
+
+[tasks.ci]
+description = "Everything CI runs, locally"
+depends = ["check"]
+
+# --- wallr-ui itself ---------------------------------------------------
+
+[tasks.cli]
+description = "Run wallr-ui from source"
+raw_args = true
+run = "cargo run --locked --bin wallr-ui --"
+
+[tasks.setup]
+description = "Install wallr-ui locally, into ~/.cargo/bin"
+run = "cargo install --locked --path . --force"
+
+# --- Release ----------------------------------------------------------------
+
+[tasks.changelog]
+description = "Preview the changelog for the unreleased commits"
+run = "git cliff --unreleased"
+
+[tasks.release]
+description = "Show the version the next release would take"
+# The release itself is driven by gh-ship from .github/workflows/ship.yaml.
+# This task exists to answer 'what would ship next?' without opening CI.
+run = "git cliff --bumped-version"
+
+[tasks."ship:validate"]
+description = "Check the release setup against what gh-ship requires"
+run = "gh ship validate"
+
+# --- Template ---------------------------------------------------------------
+#
+# This project is rendered from https://github.com/noirbizarre/rust.tpl
+# To update it:
+#
+#   mise tpl:check       # has it moved?
+#   mise tpl:update      # bring the rendered ref up to date
+#   mise tpl:diff        # read what merging it would change
+#   mise tpl:merge       # take it
+
+[tasks."tpl:update"]
+description = "Advance refs/tpl/<id>; may save migrated answers without merging rendered files"
+raw_args = true
+run = "git tpl update"
+
+[tasks."tpl:diff"]
+description = "Show what merging the template would change"
+raw_args = true
+run = "git tpl diff"
+
+[tasks."tpl:merge"]
+description = "Merge the last updated rendered files"
+raw_args = true
+run = "git tpl merge"
+
+[tasks."tpl:check"]
+description = "Has the template moved? Exits 1 if merging it would change anything"
+run = [
+  "git tpl update",
+  "git tpl diff --exit-code --stat",
+]
+
+# --- project-specific tasks --------------------------------------------------
+#
+# Add your own tasks below this line and global tools between the tools markers.
+# Group related project tasks here; the template owns the sections above.
+# Git's 3-way merge preserves project additions across template merges.
