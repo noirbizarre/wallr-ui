@@ -37,14 +37,20 @@ src/
 ├── cli.rs            argument types only
 ├── error.rs          the binary's error type
 ├── state/            what the UI knows
-│   ├── mod.rs        AppState: connection, monitors, workflow
+│   ├── mod.rs        AppState: connection, daemon, monitors, workflow
+│   ├── daemon.rs     what the daemon reports
 │   ├── settings.rs   wallpaper, target monitors, scaling mode
 │   └── workflow.rs   draft, applied and persisted settings
 ├── wallr/            the wallr daemon integration
+│   ├── mod.rs        one poll of the daemon
+│   ├── client.rs     requests over the socket
+│   ├── protocol.rs   commands and answer readers
+│   └── socket.rs     where the socket is
 ├── config/           wallr's configuration file
 └── ui/               the GTK4 and libadwaita interface
     ├── mod.rs        application activation
     ├── store.rs      holds AppState and notifies the views
+    ├── connection.rs polls the daemon
     ├── window.rs     view switcher and connection banner
     └── library.rs, preview.rs, settings.rs    one per view
 tests/

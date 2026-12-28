@@ -81,3 +81,28 @@ On a configuration screen, the user's edits are previewed on the monitors.
   [`preview` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L551-L556).
 - Workaround: show wallr's error message.
 - Capability to contribute: not decided.
+
+## The daemon does not announce changes
+
+- Effect on the user: a stopped or restarted daemon, a new monitor or a new wallpaper shows in wallr-ui after up to
+  a few seconds, not at once.
+- Source: the [socket server](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/ipc/mod.rs) answers one request per connection, then closes it.
+- Workaround: wallr-ui asks the daemon every three seconds.
+- Capability to contribute: a command that keeps the connection open and sends events.
+
+## The version is unknown when no monitor is connected
+
+- Effect on the user: with no monitor connected, wallr-ui cannot show the daemon version or refuse a version that is
+  too old.
+- Source: the [`info` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs) returns an error when there is no
+  output.
+- Workaround: show the version as unknown.
+- Capability to contribute: the version in the answer to `status`.
+
+## Unknown `preview` options are ignored
+
+- Effect on the user: a daemon older than the `preview` option that wallr-ui sends can apply the wallpaper without
+  it, and report success.
+- Source: the [command definition](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22) does not reject unknown fields.
+- Workaround: wallr-ui refuses daemons older than wallr 0.9.0.
+- Capability to contribute: reject unknown fields, or report the supported options.

@@ -27,9 +27,15 @@ impl Store {
         self.0.listeners.borrow_mut().push(Box::new(listener));
     }
 
+    /// Listeners are only called when something changed, since most polls of
+    /// the daemon bring nothing new.
     pub(crate) fn update(&self, change: impl FnOnce(&mut AppState)) {
+        let before = self.snapshot();
         change(&mut self.0.state.borrow_mut());
         let snapshot = self.snapshot();
+        if snapshot == before {
+            return;
+        }
         for listener in self.0.listeners.borrow().iter() {
             listener(&snapshot);
         }
@@ -48,12 +54,14 @@ mod tests {
     use crate::state::Connection;
 
     #[test]
-    fn a_listener_sees_the_current_state_and_every_change() {
+    fn a_listener_sees_the_current_state_and_each_change_once() {
         let store = Store::default();
         let seen = Rc::new(RefCell::new(Vec::new()));
         let record = Rc::clone(&seen);
 
         store.subscribe(move |state| record.borrow_mut().push(state.connection.clone()));
+        store.update(|state| state.connection = Connection::Reachable);
+        // Changes nothing, so the listener is not called again.
         store.update(|state| state.connection = Connection::Reachable);
 
         assert_eq!(
