@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::state::{Monitor, Playback, Version};
+use crate::state::{Monitor, Parameter, Playback, Transition, Version};
+use serde_json::{Map, Value, json};
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -26,11 +27,18 @@ pub(super) enum Command<'a> {
         fps: Option<u32>,
         duration_ms: u32,
         no_theme: bool,
+        /// Absent for wallr's own default.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        effect: Option<Value>,
     },
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "not sent: saving only writes the file")
-    )]
+    Blank {
+        monitor: Option<&'a str>,
+        duration_ms: u32,
+    },
+    Restore {
+        monitor: Option<&'a str>,
+        duration_ms: u32,
+    },
     Reload,
 }
 
@@ -43,9 +51,52 @@ impl Command<'_> {
             Self::MonitorList => "monitor_list",
             Self::HistoryList { .. } => "history_list",
             Self::Preview { .. } => "preview",
+            Self::Blank { .. } => "blank",
+            Self::Restore { .. } => "restore",
             Self::Reload => "reload",
         }
     }
+}
+
+/// The `effect` of a request, as wallr reads it: a name, or a name with its
+/// settings.
+pub(super) fn effect(transition: &Transition) -> Option<Value> {
+    if transition.is_wallr_default() {
+        return None;
+    }
+    if transition.is_custom() {
+        return Some(Value::from(transition.name.as_str()));
+    }
+    let mut settings = Map::new();
+    settings.insert("easing".into(), transition.easing.wallr_name().into());
+    if transition.has_direction() {
+        let direction = transition.direction.wallr_name();
+        settings.insert("direction".into(), direction.into());
+    }
+    let parameters = transition.parameters();
+    for &parameter in parameters {
+        let key = match parameter {
+            Parameter::Angle => "angle",
+            Parameter::Softness => "softness",
+            Parameter::Frequency => "frequency",
+            Parameter::Amplitude => "amplitude",
+            Parameter::Intensity => "intensity",
+            // Sent together, below.
+            Parameter::OriginX | Parameter::OriginY => continue,
+        };
+        if let Some(value) = transition.value(parameter) {
+            settings.insert(key.into(), value.into());
+        }
+    }
+    let x = transition.value(Parameter::OriginX);
+    let y = transition.value(Parameter::OriginY);
+    if parameters.contains(&Parameter::OriginX) && (x.is_some() || y.is_some()) {
+        let origin = json!({ "custom": [x.unwrap_or(0.5), y.unwrap_or(0.5)] });
+        settings.insert("origin".into(), origin);
+    }
+    let mut effect = Map::new();
+    effect.insert(transition.name.clone(), settings.into());
+    Some(effect.into())
 }
 
 #[derive(Debug, Deserialize)]
@@ -220,11 +271,35 @@ mod tests {
             fps: Some(30),
             duration_ms: 300,
             no_theme: true,
+            effect: None,
         };
 
         assert_eq!(
             serde_json::to_string(&command).unwrap(),
             r#"{"command":"preview","path":"/walls/a.jpg","monitor":"DP-1","scaling_mode":"fit","fps":30,"duration_ms":300,"no_theme":true}"#
         );
+    }
+
+    #[test]
+    fn a_transition_is_sent_with_its_settings_only() {
+        let mut transition = Transition::default();
+        transition.name = "grow".into();
+        transition.set(Parameter::OriginX, Some(0.25));
+        // A setting of another transition must not be sent.
+        transition.set(Parameter::Intensity, Some(2.0));
+
+        assert_eq!(
+            effect(&transition),
+            Some(json!({"grow": {"easing": "bezier", "origin": {"custom": [0.25, 0.5]}}}))
+        );
+    }
+
+    #[test]
+    fn wallrs_default_transition_and_a_custom_one_need_no_settings() {
+        let mut custom = Transition::default();
+        custom.name = "aurora-reveal".into();
+
+        assert_eq!(effect(&Transition::default()), None);
+        assert_eq!(effect(&custom), Some(json!("aurora-reveal")));
     }
 }

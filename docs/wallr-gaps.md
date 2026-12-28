@@ -66,8 +66,45 @@ On a configuration screen, the user's edits are previewed on the monitors.
     where `preview` takes no image effects,
   - the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md),
     where image effects are read from the configuration file.
-- Workaround: not decided.
+- Workaround: the user saves the effects, and wallr-ui then sends `reload` so that the monitors display them. The
+  [`reload` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L419) also runs the user's reload commands and
+  applies the other changes made to the configuration file.
 - Capability to contribute: image effects as a `preview` option.
+
+## Image effects apply to every monitor
+
+- Effect on the user: they cannot give one monitor its own brightness, blur or other image effect.
+- Source: the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md), which has one `effects` section.
+- Workaround: none. wallr-ui says that the effects apply to all monitors.
+- Capability to contribute: not decided.
+
+## A transition cannot be saved
+
+- Effect on the user: the transition they choose lasts until they close wallr-ui, and wallr does not use it for its
+  own wallpaper changes.
+- Source: the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md), which has no transition setting.
+- Workaround: none. wallr-ui says next to Save that the transition is not saved.
+- Capability to contribute: a transition setting in the configuration file.
+
+## No command lists the transitions or their settings
+
+- Effect on the user: a transition added by a new wallr release does not show in wallr-ui until wallr-ui is updated.
+- Sources:
+  - the [list of commands](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22),
+  - the [transition definitions](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/effect.rs).
+- Workaround: wallr-ui holds the list of built-in transitions and their settings. It reads the names of custom
+  transitions from the [effects folder](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/custom-effects.md).
+- Capability to contribute: a command that returns the transitions, their settings and accepted values.
+
+## A transition is played from the wallpaper already displayed
+
+- Effect on the user: trying another transition on the same wallpaper shows little or nothing.
+- Source: [`set_wallpaper`](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/playback.rs#L327-L351), which ignores an identical request
+  and otherwise starts from what is displayed.
+- Workaround: Play transition sends
+  [`blank`](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L937), then the `preview`. The monitors turn black first. If
+  wallr refuses the wallpaper, wallr-ui sends `restore`.
+- Capability to contribute: a `preview` option that plays the transition from a given wallpaper.
 
 ## Responses are text written for people
 

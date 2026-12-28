@@ -70,6 +70,12 @@ pub(crate) fn send(requests: &[Request], read_previous: bool) -> Outcome {
     }
 }
 
+/// Make the daemon read its configuration again. Blocking, like [`poll`].
+pub(crate) fn reload() -> Result<()> {
+    let var = |name: &str| std::env::var_os(name);
+    Client::discover(&var)?.reload()
+}
+
 /// Every request is tried, so that one failure does not leave the other monitors
 /// unchanged.
 fn send_with(client: &Client, requests: &[Request], read_previous: bool) -> Outcome {
@@ -81,6 +87,9 @@ fn send_with(client: &Client, requests: &[Request], read_previous: bool) -> Outc
     let answers = requests
         .iter()
         .map(|request| {
+            if request.blank {
+                return replay(client, request);
+            }
             let result = display(client, request);
             Answer {
                 changed: may_have_changed(&result),
@@ -105,6 +114,27 @@ fn may_have_changed(result: &Result<()>) -> bool {
     }
 }
 
+/// Blank the monitor, then display the wallpaper with its transition.
+fn replay(client: &Client, request: &Request) -> Answer {
+    let monitor = request.monitor.as_deref();
+    if let Err(error) = client.blank(monitor) {
+        let result = Err(error);
+        return Answer {
+            changed: may_have_changed(&result),
+            result,
+        };
+    }
+    let result = display(client, request);
+    if result.is_err() {
+        // Best effort: the first error is the one worth reporting.
+        let _ = client.restore(monitor);
+    }
+    Answer {
+        changed: true,
+        result,
+    }
+}
+
 fn display(client: &Client, request: &Request) -> Result<()> {
     let choice = &request.choice;
     let Some(wallpaper) = choice.wallpaper.as_deref() else {
@@ -115,6 +145,7 @@ fn display(client: &Client, request: &Request) -> Result<()> {
         request.monitor.as_deref(),
         choice.scaling,
         choice.video_fps(),
+        &request.transition,
         !request.theme,
     )
 }
@@ -349,5 +380,44 @@ mod tests {
         assert_eq!(report.playback, Playback::Paused);
         assert_eq!(report.version, None);
         assert_eq!(report.monitors, None);
+    }
+
+    #[test]
+    fn a_transition_is_played_from_a_blanked_monitor() {
+        let (daemon, requests) = recording(accepting);
+        let request = Request {
+            blank: true,
+            ..chosen(Some("DP-1"), "/walls/a.jpg")
+        };
+
+        send_with(&daemon.client(), &[request], false);
+
+        let requests = requests.lock().unwrap();
+        assert_eq!(
+            requests[0],
+            r#"{"command":"blank","monitor":"DP-1","duration_ms":0}"#
+        );
+        assert!(requests[1].contains(r#""command":"preview""#));
+        assert_eq!(requests.len(), 2);
+    }
+
+    #[test]
+    fn a_monitor_is_not_left_blank_when_the_wallpaper_is_refused() {
+        let (daemon, requests) = recording(|request| {
+            if request.contains("\"preview\"") {
+                r#"{"success":false,"message":"file not found"}"#.to_owned()
+            } else {
+                r#"{"success":true,"message":null}"#.to_owned()
+            }
+        });
+        let request = Request {
+            blank: true,
+            ..chosen(None, "/walls/a.jpg")
+        };
+
+        let answers = answers_of(send_with(&daemon.client(), &[request], false));
+
+        assert!(answers[0].result.is_err());
+        assert!(requests.lock().unwrap()[2].contains(r#""command":"restore""#));
     }
 }

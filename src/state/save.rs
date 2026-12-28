@@ -9,4 +9,6 @@ pub(crate) struct Save {
     pub(crate) count: u32,
     /// Why the last save failed.
     pub(crate) problem: Option<Problem>,
+    /// Why wallr did not reload the saved image effects.
+    pub(crate) reload_problem: Option<Problem>,
 }

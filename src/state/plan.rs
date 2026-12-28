@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use super::daemon::Monitor;
 use super::preview::Displayed;
 use super::settings::{Choice, Settings};
+use super::transition::Transition;
 
 /// One wallpaper for wallr to display.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +19,11 @@ pub(crate) struct Request {
     pub(crate) choice: Choice,
     /// Whether wallr generates the theme from this wallpaper.
     pub(crate) theme: bool,
+    pub(crate) transition: Transition,
+    /// Whether the monitor is blanked first, so that the transition can be
+    /// seen: wallr plays it from what is displayed, which may be the same
+    /// wallpaper.
+    pub(crate) blank: bool,
 }
 
 impl Request {
@@ -26,6 +32,8 @@ impl Request {
             monitor: monitor.map(str::to_owned),
             choice: choice.clone(),
             theme: false,
+            transition: Transition::default(),
+            blank: false,
         }
     }
 }
@@ -39,6 +47,17 @@ pub(crate) fn changes(
     baselines: &[&Settings],
     connected: &[Monitor],
 ) -> Vec<Request> {
+    play(&draft.transition, targets(draft, baselines, connected))
+}
+
+fn play(transition: &Transition, mut requests: Vec<Request>) -> Vec<Request> {
+    for request in &mut requests {
+        request.transition = transition.clone();
+    }
+    requests
+}
+
+fn targets(draft: &Settings, baselines: &[&Settings], connected: &[Monitor]) -> Vec<Request> {
     let differs = |name: &str| {
         let wanted = draft.on(name);
         wanted.wallpaper.is_some() && baselines.iter().any(|sent| sent.on(name) != wanted)
@@ -87,6 +106,17 @@ pub(crate) fn changes(
 /// choice, else to what they displayed `previous`ly. `None` when neither is
 /// known for any of them.
 pub(crate) fn restore(
+    applied: Option<&Settings>,
+    previous: Option<&Displayed>,
+    touched: &BTreeSet<Option<String>>,
+    connected: &[Monitor],
+) -> Option<Vec<Request>> {
+    let transition = applied.map(|settings| settings.transition.clone());
+    restored(applied, previous, touched, connected)
+        .map(|requests| play(&transition.unwrap_or_default(), requests))
+}
+
+fn restored(
     applied: Option<&Settings>,
     previous: Option<&Displayed>,
     touched: &BTreeSet<Option<String>>,

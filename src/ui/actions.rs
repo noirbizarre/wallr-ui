@@ -7,11 +7,13 @@ use adw::{gio, glib, gtk};
 use super::previewer::transmit;
 use super::problem;
 use super::store::Store;
-use crate::state::{AppState, Cancellation, Connection, Problem};
+use crate::state::{AppState, Cancellation, Connection, Problem, Transition};
 use crate::{config, wallr};
 
 const UNSAVABLE: &str =
     "Save writes one scaling mode and frame rate limit for all monitors, not one for each.";
+const UNSAVABLE_TRANSITION: &str =
+    "Save does not write the transition: wallr's configuration has no setting for it.";
 
 /// Shown while the draft differs from what was last applied or saved.
 pub(super) fn bar(store: &Store) -> gtk::ActionBar {
@@ -64,34 +66,41 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
         save,
         move |state| {
             let unapplied = state.workflow.has_unapplied_changes();
-            bar.set_revealed(unapplied || state.has_unsaved_wallpaper());
+            bar.set_revealed(unapplied || state.has_unsaved_changes());
             save.set_sensitive(state.can_save());
             apply.set_sensitive(state.can_apply());
             cancel.set_sensitive(state.can_cancel());
             let unknown = state.connection == Connection::Reachable
                 && state.cancellation() == Cancellation::Unknown;
-            let unsavable =
-                state.workflow.draft().has_unsavable_difference() && state.has_unsaved_wallpaper();
-            save.set_tooltip_text(Some(if unsavable {
-                UNSAVABLE
+            let mut limits = Vec::new();
+            if state.has_unsaved_wallpaper() {
+                let draft = state.workflow.draft();
+                if draft.has_unsavable_difference() {
+                    limits.push(UNSAVABLE);
+                }
+                if draft.transition != Transition::default() {
+                    limits.push(UNSAVABLE_TRANSITION);
+                }
+            }
+            save.set_tooltip_text(Some(&if limits.is_empty() {
+                "Write to wallr's configuration file".into()
             } else {
-                "Write to wallr's configuration file"
+                limits.join("\n")
             }));
-            let text = if !unapplied {
+            let text = if !unapplied && !state.has_unsaved_wallpaper() {
+                "Unsaved image effects"
+            } else if !unapplied {
                 "Applied, not saved"
             } else if unknown {
                 "Unapplied changes. Cancel is not possible: the previous wallpapers are not known."
-            } else if !state.has_unsaved_wallpaper() {
+            } else if state.workflow.draft().has_wallpaper() && !state.has_unsaved_wallpaper() {
                 "Saved, not applied"
             } else {
                 "Unapplied changes"
             };
             // Said next to Save, before the user relies on it.
-            if unsavable {
-                status.set_label(&format!("{text}\n{UNSAVABLE}"));
-            } else {
-                status.set_label(text);
-            }
+            limits.insert(0, text);
+            status.set_label(&limits.join("\n"));
         }
     ));
     bar
@@ -101,7 +110,7 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
 pub(super) fn save(store: &Store) {
     let mut written = None;
     store.update(|state| written = state.begin_save());
-    let Some((settings, connected)) = written else {
+    let Some(saving) = written else {
         return;
     };
     // Keeps the application running until the file is written, even if the
@@ -109,20 +118,46 @@ pub(super) fn save(store: &Store) {
     let hold = gio::Application::default().map(|app| app.hold());
     let store = store.clone();
     glib::spawn_future_local(async move {
-        let request = settings.clone();
+        let request = saving.clone();
         let saved = gio::spawn_blocking(move || {
-            config::save(&request, &connected, &|name| std::env::var_os(name))
+            config::save(
+                request.settings.as_ref(),
+                &request.connected,
+                &request.effects,
+                &|name| std::env::var_os(name),
+            )
         })
         .await;
+        // wallr reads image effects only when it reloads.
+        let reloads = matches!(saved, Ok(Ok(()))) && !saving.effects.is_empty();
         store.update(|state| match saved {
-            Ok(Ok(())) => state.save_succeeded(settings),
+            Ok(Ok(())) => state.save_succeeded(saving),
             Ok(Err(error)) => state.save_failed(problem(&error)),
             Err(_) => state.save_failed(Problem {
                 reason: "Saving crashed".into(),
                 help: "Retry, and report the problem if it happens again.".into(),
             }),
         });
+        if reloads {
+            reload(&store).await;
+        }
         drop(hold);
+    });
+}
+
+/// Make wallr display the saved image effects.
+pub(super) async fn reload(store: &Store) {
+    store.update(|state| state.save.reload_problem = None);
+    let reloaded = gio::spawn_blocking(wallr::reload).await;
+    store.update(|state| {
+        state.save.reload_problem = match reloaded {
+            Ok(Ok(())) => None,
+            Ok(Err(error)) => Some(problem(&error)),
+            Err(_) => Some(Problem {
+                reason: "Reloading wallr crashed".into(),
+                help: "Retry, and report the problem if it happens again.".into(),
+            }),
+        };
     });
 }
 
@@ -168,7 +203,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::state::{Action, Request};
+    use crate::state::{Action, ImageEffect, Request, Values};
     use crate::testing::{Desktop, button, label, until};
 
     /// The bar over a state that has one unapplied choice.
@@ -358,5 +393,43 @@ mod tests {
         let text =
             "Unapplied changes. Cancel is not possible: the previous wallpapers are not known.";
         assert!(label(&bar, text).is_some());
+    }
+
+    #[test]
+    fn saving_image_effects_reloads_wallr() {
+        let desktop = Desktop::start();
+        let daemon = desktop.wallr();
+        let store = Store::default();
+        let bar = bar(&store);
+        store.update(|state| {
+            state.effects.load(Values::default());
+            state.effects.set(ImageEffect::Blur, 4.0);
+        });
+        assert!(label(&bar, "Unsaved image effects").is_some());
+
+        button(&bar, "Save").emit_clicked();
+
+        until("wallr is told to reload", || daemon.reloads() == 1);
+        let file = std::fs::read_to_string(config(&desktop)).unwrap();
+        assert!(file.contains("blur: 4"), "{file}");
+        assert!(store.read(|state| state.save.reload_problem.is_none()));
+    }
+
+    #[test]
+    fn effects_saved_without_a_daemon_are_reported_as_not_displayed() {
+        let _desktop = Desktop::start();
+        let store = Store::default();
+        let bar = bar(&store);
+        store.update(|state| {
+            state.effects.load(Values::default());
+            state.effects.set(ImageEffect::Blur, 4.0);
+        });
+
+        button(&bar, "Save").emit_clicked();
+
+        until("the failure is recorded", || {
+            store.read(|state| state.save.reload_problem.is_some())
+        });
+        assert_eq!(saved(&store), 1);
     }
 }
