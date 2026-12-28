@@ -16,7 +16,8 @@
 ---
 
 A GTK4 and libadwaita user interface for [wallr](https://github.com/programmersd21/wallr),
-an animated wallpaper engine for Wayland. It currently opens an empty window.
+an animated wallpaper engine for Wayland. It is in early development: you cannot
+browse, preview or change wallpapers with it yet.
 
 ## Installation
 
@@ -33,6 +34,12 @@ It is built on Arch Linux and needs GTK4 and libadwaita installed.
 ```bash
 wallr-ui
 ```
+
+The window has three views: Library, Preview and Settings. If the wallr daemon is not
+running, a banner offers to retry, and Settings shows what to do.
+
+wallr-ui looks for the daemon at `$XDG_RUNTIME_DIR/wallr.sock`. A different
+`daemon.socket` value in wallr's configuration is not read yet.
 
 ## Contributing
 

@@ -4,12 +4,6 @@
 //! two things the user does not already know: what specifically failed, and
 //! what to do about it.
 
-// Private to the binary: nothing outside this crate can name `Error`, so the
-// placeholder variant below is never constructed until the project grows a real
-// failure path, and `-D warnings` would otherwise reject it. Delete this once
-// the variants are used.
-#![allow(dead_code)]
-
 use miette::Diagnostic;
 use thiserror::Error;
 
@@ -26,6 +20,7 @@ pub(crate) enum Error {
     /// Reading or writing a file failed.
     #[error("failed to access `{path}`")]
     #[diagnostic(code(wallr_ui::error::io))]
+    #[expect(dead_code, reason = "raised when saving the configuration, issue #8")]
     Io {
         /// The path that could not be accessed.
         path: String,
@@ -33,4 +28,26 @@ pub(crate) enum Error {
         #[source]
         source: std::io::Error,
     },
+
+    /// Nothing accepted a connection on the daemon socket.
+    #[error("cannot reach the wallr daemon at `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::wallr::unavailable),
+        help("Start it with `wallr daemon`, then retry.")
+    )]
+    DaemonUnavailable {
+        /// The socket that was tried.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// The socket cannot be located.
+    #[error("XDG_RUNTIME_DIR is not set, so the wallr socket cannot be located")]
+    #[diagnostic(
+        code(wallr_ui::wallr::no_runtime_dir),
+        help("Start wallr-ui from your desktop session, or set XDG_RUNTIME_DIR.")
+    )]
+    NoRuntimeDir,
 }
