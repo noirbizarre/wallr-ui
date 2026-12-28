@@ -55,3 +55,18 @@ impl ScalingMode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn the_scaling_modes_are_listed_as_wallr_names_them() {
+        assert_eq!(
+            ScalingMode::ALL.map(ScalingMode::label),
+            ["Fill", "Fit", "Stretch", "Center", "Tile"]
+        );
+    }
+}

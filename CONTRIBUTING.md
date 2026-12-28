@@ -23,8 +23,11 @@ installed on the system:
 
 ```bash
 sudo pacman -S --needed gtk4 libadwaita pkgconf      # Arch Linux
-sudo apt-get install libgtk-4-dev libadwaita-1-dev   # Debian and Ubuntu
+sudo apt-get install libgtk-4-dev libadwaita-1-dev libgtk-4-bin   # Debian and Ubuntu
 ```
+
+The widget tests also need `gtk4-broadwayd`, which is part of `gtk4` on Arch Linux and
+of `libgtk-4-bin` on Debian and Ubuntu. See [Widget tests](#widget-tests).
 
 Release binaries and pull request builds are built natively in an
 `archlinux:base-devel` container, not with `cross`, because the binary links
@@ -122,6 +125,21 @@ opening a PR.
 If a local check is unavailable or prohibitively expensive, proceed with the
 commit or PR and report which checks ran, which were skipped and why in the
 handoff or PR description. CI provides full validation.
+
+## Widget tests
+
+The tests in `src/ui/` put real GTK widgets on a `gtk4-broadwayd` display that only
+they use, so they run without a graphical session, locally and in CI, with `mise test`.
+
+Run them with `mise test` or `mise cover`, not `cargo test`: GTK belongs to one thread
+and each test changes the environment, so each test needs its own process, which only
+cargo-nextest provides.
+
+A widget test starts with `Desktop::start()` from `src/testing.rs`, before anything
+else. It gives the test a temporary home directory and wallr socket, so that no test
+changes your wallpaper or your library. `Desktop::wallr()` starts a stand-in daemon,
+and `until` waits for what a background task or a timer leads to. Wait for a condition
+rather than for a duration, or the test fails on a loaded CI runner.
 
 ## Commits
 

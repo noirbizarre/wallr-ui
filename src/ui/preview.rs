@@ -213,3 +213,178 @@ fn describe_previous(state: &AppState) -> Option<String> {
         lines.join("\n")
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+    use crate::state::{Problem, Report};
+    use crate::testing::{Desktop, find, label, until};
+
+    fn choose(store: &Store, wallpaper: PathBuf) {
+        store.update(|state| {
+            state
+                .workflow
+                .edit(|draft| draft.wallpaper = Some(wallpaper));
+        });
+    }
+
+    #[test]
+    fn the_selected_image_is_shown_with_its_name() {
+        let desktop = Desktop::start();
+        let image = desktop.image("walls/lake.png");
+        let store = Store::default();
+        let view = build(&store);
+        let _window = desktop.show(&view);
+        assert_eq!(view.visible_child_name().as_deref(), Some("empty"));
+
+        choose(&store, image);
+
+        assert_eq!(view.visible_child_name().as_deref(), Some("selected"));
+        assert!(label(&view, "lake.png").is_some());
+        until("the image is loaded", || {
+            find(&view, |picture: &gtk::Picture| {
+                picture.paintable().is_some() && picture.get_visible()
+            })
+            .is_some()
+        });
+    }
+
+    #[test]
+    fn a_video_keeps_an_icon_and_offers_a_frame_rate_limit() {
+        let desktop = Desktop::start();
+        let video = desktop.file("walls/waves.mp4", "");
+        let image = desktop.image("walls/lake.png");
+        let store = Store::default();
+        let view = build(&store);
+        let _window = desktop.show(&view);
+        let fps = find(&view, |_: &adw::SpinRow| true).unwrap();
+
+        choose(&store, video);
+
+        assert!(fps.get_visible());
+        fps.set_value(30.0);
+        assert_eq!(store.read(|state| state.workflow.draft().fps), Some(30));
+        fps.set_value(0.0);
+        assert_eq!(store.read(|state| state.workflow.draft().fps), None);
+
+        choose(&store, image);
+
+        assert!(!fps.get_visible());
+    }
+
+    #[test]
+    fn choosing_a_scaling_mode_edits_the_draft() {
+        let _desktop = Desktop::start();
+        let store = Store::default();
+        let view = build(&store);
+        let scaling = find(&view, |_: &adw::ComboRow| true).unwrap();
+
+        scaling.set_selected(1);
+
+        assert_eq!(
+            store.read(|state| state.workflow.draft().scaling),
+            ScalingMode::Fit
+        );
+    }
+
+    fn edited() -> AppState {
+        let mut state = AppState::default();
+        state.daemon_answered(Report {
+            playback: crate::state::Playback::Running,
+            warning: None,
+            version: None,
+            monitors: None,
+        });
+        state
+            .workflow
+            .edit(|draft| draft.wallpaper = Some("/walls/a.png".into()));
+        state
+    }
+
+    fn failed(begin: impl FnOnce(&mut AppState)) -> AppState {
+        let mut state = edited();
+        begin(&mut state);
+        state.preview.failed(Problem {
+            reason: "refused".into(),
+            help: "retry".into(),
+        });
+        state
+    }
+
+    fn previewing() -> AppState {
+        let mut state = edited();
+        let draft = state.workflow.draft().clone();
+        state.preview.begin(draft);
+        state
+    }
+
+    fn previewed() -> AppState {
+        let mut state = previewing();
+        state.preview.succeeded();
+        state
+    }
+
+    fn applying() -> AppState {
+        let mut state = edited();
+        state.begin_apply();
+        state
+    }
+
+    #[rstest]
+    #[case::nothing_pending(AppState::default(), "Applied.")]
+    #[case::sending(previewing(), "Sending to the monitors…")]
+    #[case::applying(applying(), "Applying…")]
+    #[case::previewed(previewed(), "Previewed on the monitors. Not applied.")]
+    #[case::not_sent_yet(edited(), "Not applied.")]
+    #[case::refused_preview(
+        failed(|state| {
+            let draft = state.workflow.draft().clone();
+            state.preview.begin(draft);
+        }),
+        "Not applied. The preview failed."
+    )]
+    #[case::refused_apply(
+        failed(|state| {
+            state.begin_apply();
+        }),
+        "Not applied. Apply failed."
+    )]
+    fn the_status_says_where_the_preview_stands(#[case] state: AppState, #[case] expected: &str) {
+        assert_eq!(describe(&state), expected);
+    }
+
+    #[test]
+    fn the_status_says_that_the_preview_waits_for_the_daemon() {
+        let mut state = edited();
+        state.daemon_lost("gone".into(), "start it".into());
+
+        assert_eq!(
+            describe(&state),
+            "Not applied. The preview waits for the wallr daemon."
+        );
+    }
+
+    #[test]
+    fn what_the_preview_replaced_is_listed_by_monitor() {
+        let mut state = AppState::default();
+        assert_eq!(describe_previous(&state), None);
+
+        state.preview.remember_previous(Vec::new());
+        assert_eq!(
+            describe_previous(&state).unwrap(),
+            "The wallpapers displayed before the preview are not known."
+        );
+
+        state
+            .preview
+            .remember_previous(vec![("DP-1".into(), "/walls/before.jpg".into())]);
+        assert!(
+            describe_previous(&state)
+                .unwrap()
+                .contains("DP-1: before.jpg\n")
+        );
+    }
+}

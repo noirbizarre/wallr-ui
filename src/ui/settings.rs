@@ -67,3 +67,51 @@ fn describe(connection: &Connection) -> String {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::state::{Report, Version};
+    use crate::testing::{Desktop, find};
+
+    fn subtitle(page: &adw::PreferencesPage, title: &str) -> String {
+        let row = find(page, |row: &adw::ActionRow| row.title() == title).unwrap();
+        row.subtitle().unwrap_or_default().to_string()
+    }
+
+    #[test]
+    fn the_daemon_rows_follow_the_connection() {
+        let _desktop = Desktop::start();
+        let store = Store::default();
+        let page = build(&store);
+        assert_eq!(subtitle(&page, "Status"), "Checking…");
+        assert_eq!(subtitle(&page, "Version"), "Unknown");
+        assert_eq!(subtitle(&page, "Playback"), "Unknown");
+
+        store.update(|state| {
+            state.daemon_answered(Report {
+                playback: Playback::Paused,
+                warning: Some("matugen failed".into()),
+                version: Some(Version {
+                    major: 0,
+                    minor: 13,
+                    patch: 0,
+                }),
+                monitors: None,
+            });
+        });
+
+        assert_eq!(subtitle(&page, "Status"), "Connected");
+        assert_eq!(subtitle(&page, "Version"), "0.13.0");
+        assert_eq!(subtitle(&page, "Playback"), "Paused");
+        assert_eq!(subtitle(&page, "Warning"), "matugen failed");
+
+        store.update(|state| state.daemon_lost("no socket".into(), "start wallr".into()));
+
+        assert_eq!(subtitle(&page, "Status"), "no socket\nstart wallr");
+        let warning = find(&page, |row: &adw::ActionRow| row.title() == "Warning").unwrap();
+        assert!(!warning.get_visible());
+    }
+}

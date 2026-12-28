@@ -152,7 +152,7 @@ impl Client {
 
 /// A daemon that answers on a temporary socket.
 #[cfg(test)]
-pub(super) mod fake {
+pub(crate) mod fake {
     use std::os::unix::net::UnixListener;
     use std::sync::Arc;
 
@@ -186,9 +186,9 @@ pub(super) mod fake {
         }
     }
 
-    pub(super) type Answer = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+    pub(crate) type Answer = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
-    pub(super) fn serve(socket: &Path, answer: Answer) {
+    pub(crate) fn serve(socket: &Path, answer: Answer) {
         let listener = UnixListener::bind(socket).unwrap();
         std::thread::spawn(move || {
             for stream in listener.incoming() {

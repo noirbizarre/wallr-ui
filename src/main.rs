@@ -13,6 +13,8 @@ mod config;
 mod error;
 mod library;
 mod state;
+#[cfg(test)]
+mod testing;
 mod ui;
 mod wallr;
 

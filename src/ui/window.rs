@@ -151,3 +151,128 @@ fn preview_banner(store: &Store) -> adw::Banner {
     ));
     banner
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::testing::{Desktop, all, button, find, label, until};
+
+    fn application() -> adw::Application {
+        let app = adw::Application::builder()
+            .application_id(crate::ui::APP_ID)
+            .flags(adw::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.register(adw::gio::Cancellable::NONE).unwrap();
+        app
+    }
+
+    /// The banner for the connection, then the one for the monitors.
+    fn banners(window: &adw::ApplicationWindow) -> (adw::Banner, adw::Banner) {
+        let mut banners: Vec<_> = all::<adw::Banner>(window)
+            .into_iter()
+            // The library has a banner of its own, without a button.
+            .filter(|banner| banner.button_label().is_some())
+            .collect();
+        let preview = banners.pop().unwrap();
+        (banners.pop().unwrap(), preview)
+    }
+
+    fn retry(banner: &adw::Banner) {
+        banner.emit_by_name::<()>("button-clicked", &[]);
+    }
+
+    #[test]
+    fn the_connection_banner_stays_until_the_daemon_answers() {
+        let desktop = Desktop::start();
+        let window = build(&application());
+        window.present();
+        let (connection, _) = banners(&window);
+        until("the daemon is found missing", || connection.is_revealed());
+        assert_eq!(connection.title(), "The wallr daemon is not available");
+
+        let daemon = desktop.wallr();
+        daemon.behave(|wallr| wallr.version = "0.8.0");
+        retry(&connection);
+        until("the version is refused", || {
+            connection.title() == "The wallr daemon is too old" && connection.is_revealed()
+        });
+
+        daemon.behave(|wallr| wallr.version = "0.13.0");
+        retry(&connection);
+        until("the banner is gone", || !connection.is_revealed());
+    }
+
+    #[test]
+    fn a_wallpaper_is_chosen_previewed_and_applied_from_the_window() {
+        let desktop = Desktop::start();
+        desktop.file(
+            "config/user-dirs.dirs",
+            "XDG_PICTURES_DIR=\"$HOME/Pictures\"\n",
+        );
+        desktop.image("Pictures/lake.png");
+        let daemon = desktop.wallr();
+        daemon.behave(|wallr| wallr.refusal = Some("daemon is paused"));
+        let window = build(&application());
+        window.present();
+        let (_, problem) = banners(&window);
+        let views = find(&window, |_: &adw::ViewStack| true).unwrap();
+        let grid = find(&window, |_: &gtk::GridView| true).unwrap();
+        until("the tile is on screen", || {
+            label(&grid, "lake.png").is_some()
+        });
+
+        grid.emit_by_name::<()>("activate", &[&0_u32]);
+
+        assert_eq!(views.visible_child_name().as_deref(), Some("preview"));
+        until("the preview is refused", || problem.is_revealed());
+        assert!(problem.title().starts_with("The preview failed:"));
+
+        daemon.behave(|wallr| wallr.refusal = None);
+        retry(&problem);
+        until("the preview is sent again", || daemon.previews().len() == 2);
+        // Apply is ignored while a request is running.
+        until("the preview is shown", || {
+            label(&window, "Previewed on the monitors. Not applied.").is_some()
+        });
+        assert!(!problem.is_revealed());
+
+        daemon.behave(|wallr| wallr.refusal = Some("daemon is paused"));
+        button(&window, "Apply").emit_clicked();
+        until("apply is refused", || {
+            problem.is_revealed() && problem.title().starts_with("Apply failed:")
+        });
+
+        daemon.behave(|wallr| wallr.refusal = None);
+        retry(&problem);
+        until("apply is retried", || {
+            label(&window, "Applied.").is_some() && !problem.is_revealed()
+        });
+
+        let scaling = find(&window, |_: &adw::ComboRow| true).unwrap();
+        scaling.set_selected(1);
+        until("the new scaling is previewed", || {
+            label(&window, "Previewed on the monitors. Not applied.").is_some()
+        });
+        daemon.behave(|wallr| wallr.refusal = Some("daemon is paused"));
+        button(&window, "Cancel").emit_clicked();
+        until("cancel is refused", || {
+            problem.title().starts_with("Cancel failed:") && problem.is_revealed()
+        });
+        daemon.behave(|wallr| wallr.refusal = None);
+        retry(&problem);
+        until("cancel is retried", || scaling.selected() == 0);
+    }
+
+    #[test]
+    fn a_second_activation_presents_the_same_window() {
+        let _desktop = Desktop::start();
+        let app = application();
+
+        crate::ui::activate(&app);
+        crate::ui::activate(&app);
+
+        assert_eq!(app.windows().len(), 1);
+    }
+}
