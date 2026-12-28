@@ -40,11 +40,11 @@ src/
 │   ├── mod.rs        AppState: connection, daemon, monitors, workflow, preview
 │   ├── daemon.rs     what the daemon reports
 │   ├── library.rs    wallpapers, filtering, favourites
-│   ├── preview.rs    what to send to the monitors next, and what it replaced
+│   ├── preview.rs    requests to the monitors, and what they replaced
 │   ├── settings.rs   wallpaper, target monitors, scaling mode, frame rate
 │   └── workflow.rs   draft, applied and persisted settings
 ├── wallr/            the wallr daemon integration
-│   ├── mod.rs        one poll of the daemon, one preview
+│   ├── mod.rs        one poll of the daemon, one preview, apply or restore
 │   ├── client.rs     requests over the socket
 │   ├── protocol.rs   commands and answer readers
 │   └── socket.rs     where the socket is
@@ -58,7 +58,8 @@ src/
     ├── store.rs      holds AppState and notifies the views
     ├── connection.rs polls the daemon
     ├── previewer.rs  sends the draft to the monitors as it is edited
-    ├── window.rs     view switcher, connection and preview banners
+    ├── actions.rs    the Apply and Cancel bar
+    ├── window.rs     view switcher, connection and failure banners
     ├── scanner.rs    scans the library and saves its settings
     ├── thumbnails.rs loads thumbnails in the background
     └── library.rs, preview.rs, settings.rs    one per view

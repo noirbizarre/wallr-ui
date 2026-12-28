@@ -8,16 +8,6 @@
 //! wallpaper, so the applied settings must be read before the first preview and
 //! sent again to undo it. See `docs/wallr-gaps.md`.
 
-// Nothing calls these rules until the views that drive them exist. The tests do,
-// hence `not(test)`: there the expectation would be unfulfilled.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "driven by the apply and save actions, issues #7 and #8"
-    )
-)]
-
 use super::settings::Settings;
 
 /// The settings at each stage.
@@ -39,6 +29,8 @@ impl Workflow {
         self.applied.as_ref()
     }
 
+    // The tests use these three, hence `not(test)`.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by Save, issue #8"))]
     pub(crate) fn persisted(&self) -> Option<&Settings> {
         self.persisted.as_ref()
     }
@@ -47,18 +39,22 @@ impl Workflow {
         change(&mut self.draft);
     }
 
-    /// Discard the draft.
+    /// Reset the controls after a cancel, to the applied settings, else the
+    /// saved ones, else nothing chosen.
     ///
-    /// Returns the settings to send back to wallr, or `None` when what was
-    /// running before is unknown and only the controls can be reset.
-    pub(crate) fn cancel(&mut self) -> Option<Settings> {
+    /// Returns whether the controls were reset. `cancelled` is the draft when the user cancelled: an edit made while wallr
+    /// was restoring is newer than the cancel, and is kept.
+    pub(crate) fn discard_draft(&mut self, cancelled: &Settings) -> bool {
+        if self.draft != *cancelled {
+            return false;
+        }
         self.draft = self
             .applied
             .as_ref()
             .or(self.persisted.as_ref())
             .cloned()
             .unwrap_or_default();
-        self.applied.clone()
+        true
     }
 
     /// Record that wallr accepted `sent`.
@@ -71,6 +67,7 @@ impl Workflow {
     }
 
     /// Record that `written` reached the configuration file.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by Save, issue #8"))]
     pub(crate) fn confirm_saved(&mut self, written: Settings) {
         self.persisted = Some(written);
     }
@@ -79,6 +76,7 @@ impl Workflow {
         differs(&self.draft, self.applied.as_ref())
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by Save, issue #8"))]
     pub(crate) fn has_unsaved_changes(&self) -> bool {
         differs(&self.draft, self.persisted.as_ref())
     }
@@ -134,26 +132,36 @@ mod tests {
     }
 
     #[test]
-    fn cancel_restores_the_applied_settings() {
+    fn discarding_the_draft_restores_the_applied_settings() {
         let mut workflow = Workflow::default();
         workflow.confirm_applied(wallpaper("applied.png"));
         choose(&mut workflow, "draft.png");
 
-        let restore = workflow.cancel();
+        workflow.discard_draft(&wallpaper("draft.png"));
 
-        assert_eq!(restore, Some(wallpaper("applied.png")));
         assert_eq!(workflow.draft(), &wallpaper("applied.png"));
         assert!(!workflow.has_unapplied_changes());
     }
 
     #[test]
-    fn cancel_sends_nothing_when_the_running_settings_are_unknown() {
+    fn discarding_the_draft_without_an_apply_restores_the_saved_settings() {
         let mut workflow = Workflow::default();
         workflow.confirm_saved(wallpaper("saved.png"));
         choose(&mut workflow, "draft.png");
 
-        assert_eq!(workflow.cancel(), None);
+        workflow.discard_draft(&wallpaper("draft.png"));
+
         assert_eq!(workflow.draft(), &wallpaper("saved.png"));
+    }
+
+    #[test]
+    fn an_edit_made_during_a_cancel_is_kept() {
+        let mut workflow = Workflow::default();
+        choose(&mut workflow, "later.png");
+
+        workflow.discard_draft(&wallpaper("cancelled.png"));
+
+        assert_eq!(workflow.draft(), &wallpaper("later.png"));
     }
 
     #[test]

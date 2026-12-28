@@ -6,8 +6,8 @@ use adw::prelude::*;
 use super::connection::Poller;
 use super::scanner::Scanner;
 use super::store::Store;
-use super::{library, preview, previewer, settings};
-use crate::state::Connection;
+use super::{actions, library, preview, previewer, settings};
+use crate::state::{Action, Connection};
 
 pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     let store = Store::default();
@@ -52,6 +52,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     content.add_top_bar(&banner(&store, &poller));
     content.add_top_bar(&preview_banner(&store));
     content.set_content(Some(&views));
+    content.add_bottom_bar(&actions::bar(&store));
     content.add_bottom_bar(&bottom_switcher);
 
     let window = adw::ApplicationWindow::builder()
@@ -112,6 +113,7 @@ fn banner(store: &Store, poller: &Poller) -> adw::Banner {
 }
 
 /// Above every view, since a selection in the library sends a preview.
+/// Reports a failed preview, apply or cancel.
 fn preview_banner(store: &Store) -> adw::Banner {
     let banner = adw::Banner::builder()
         .button_label("Retry")
@@ -121,7 +123,11 @@ fn preview_banner(store: &Store) -> adw::Banner {
     banner.connect_button_clicked(glib::clone!(
         #[strong]
         store,
-        move |_| store.update(|state| state.preview.retry())
+        move |_| match store.read(|state| state.preview.problem().map(|(action, _)| action)) {
+            Some(Action::Apply) => actions::apply(&store),
+            Some(Action::Cancel) => actions::cancel(&store),
+            Some(Action::Preview) | None => store.update(|state| state.preview.retry()),
+        }
     ));
     store.subscribe(glib::clone!(
         #[weak]
@@ -132,11 +138,13 @@ fn preview_banner(store: &Store) -> adw::Banner {
                 .preview
                 .problem()
                 .filter(|_| state.connection == Connection::Reachable);
-            if let Some(problem) = problem {
-                banner.set_title(&format!(
-                    "The preview failed: {}. {}",
-                    problem.reason, problem.help
-                ));
+            if let Some((action, problem)) = problem {
+                let failed = match action {
+                    Action::Preview => "The preview failed",
+                    Action::Apply => "Apply failed",
+                    Action::Cancel => "Cancel failed",
+                };
+                banner.set_title(&format!("{failed}: {}. {}", problem.reason, problem.help));
             }
             banner.set_revealed(problem.is_some());
         }
