@@ -16,8 +16,8 @@
 ---
 
 A GTK4 and libadwaita user interface for [wallr](https://github.com/programmersd21/wallr),
-an animated wallpaper engine for Wayland. It is in early development: you cannot
-browse, preview or change wallpapers with it yet.
+an animated wallpaper engine for Wayland. It is in early development: you can browse your wallpapers,
+but you cannot preview them on your monitors or change the wallpaper yet.
 
 ## Installation
 
@@ -42,6 +42,26 @@ When the daemon is reachable, Settings shows its version, playback state and las
 wallr-ui looks for the daemon socket where wallr does: `WALLR_SOCKET`, then `daemon.socket` in wallr's
 configuration file, then `$XDG_RUNTIME_DIR/wallr.sock`. If you start the daemon with `wallr -c <path>` and that
 file sets another socket, set `WALLR_CONFIG` or `WALLR_SOCKET` for wallr-ui too.
+
+## Wallpaper library
+
+The Library view shows the PNG, JPEG, WebP, GIF, MP4, WebM, MKV, MOV, AVI and M4V files in your folders and their
+subfolders, which are the [formats wallr supports](https://github.com/programmersd21/wallr#supported-formats).
+Hidden files and links to folders are skipped.
+
+- Until you change the folders, the library shows `Wallpapers` in your Pictures folder, or the Pictures folder itself
+  if there is no `Wallpapers`.
+- Add or remove folders with the Folders button. Removing a folder keeps its files.
+- Search by file or folder name, mark favourites with the star, and show only favourites.
+- A click selects a wallpaper. A double click or Enter also opens the Preview view.
+- Use the Refresh button after adding or changing files.
+
+Folders and favourites are saved in `$XDG_CONFIG_HOME/wallr-ui/library.json`, or `~/.config/wallr-ui/library.json`.
+wallr's configuration file is not changed.
+
+Videos show an icon instead of a thumbnail ([#15](https://github.com/noirbizarre/wallr-ui/issues/15)), and image
+thumbnails are created again each time wallr-ui starts
+([#14](https://github.com/noirbizarre/wallr-ui/issues/14)).
 
 ## Contributing
 

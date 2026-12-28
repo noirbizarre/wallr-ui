@@ -11,6 +11,7 @@ use miette::MietteHandlerOpts;
 mod cli;
 mod config;
 mod error;
+mod library;
 mod state;
 mod ui;
 mod wallr;

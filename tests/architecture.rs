@@ -15,6 +15,7 @@ const FILES: &[&str] = &["std::fs", "File::"];
 #[case::state_is_pure("state", &[TOOLKIT, SOCKETS, FILES])]
 #[case::the_integration_has_no_widgets_and_writes_no_files("wallr", &[TOOLKIT, FILES])]
 #[case::the_configuration_has_no_widgets_and_no_sockets("config", &[TOOLKIT, SOCKETS])]
+#[case::the_library_has_no_widgets_and_no_sockets("library", &[TOOLKIT, SOCKETS])]
 #[case::the_views_do_no_input_or_output("ui", &[SOCKETS, FILES])]
 fn a_module_respects_its_boundary(#[case] module: &str, #[case] forbidden: &[&[&str]]) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
