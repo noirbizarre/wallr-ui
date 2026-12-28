@@ -54,4 +54,16 @@ mod tests {
     fn the_application_id_is_valid() {
         assert!(adw::gio::Application::id_is_valid(APP_ID));
     }
+
+    #[test]
+    fn a_problem_says_what_failed_and_what_to_do() {
+        let flat = problem(&Error::DaemonUnavailable {
+            path: "/run/wallr.sock".into(),
+            source: std::io::ErrorKind::NotFound.into(),
+        });
+
+        assert!(flat.reason.contains("/run/wallr.sock"));
+        assert!(flat.reason.contains(": entity not found"));
+        assert!(!flat.help.is_empty());
+    }
 }

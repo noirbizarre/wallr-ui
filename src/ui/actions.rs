@@ -99,3 +99,138 @@ pub(super) fn cancel(store: &Store) {
         .await;
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::state::Action;
+    use crate::testing::{Desktop, button, label, until};
+
+    /// The bar over a state that has one unapplied choice.
+    fn chosen() -> (Store, gtk::ActionBar) {
+        let store = Store::default();
+        let bar = bar(&store);
+        store.update(|state| {
+            state.connection = Connection::Reachable;
+            state
+                .workflow
+                .edit(|draft| draft.wallpaper = Some("/walls/a.png".into()));
+        });
+        (store, bar)
+    }
+
+    fn failed(store: &Store) -> Option<Action> {
+        store.read(|state| state.preview.problem().map(|(action, _)| action))
+    }
+
+    #[test]
+    fn the_bar_is_shown_only_with_unapplied_changes() {
+        let _desktop = Desktop::start();
+        let store = Store::default();
+        let bar = bar(&store);
+        assert!(!bar.is_revealed());
+
+        store.update(|state| {
+            state
+                .workflow
+                .edit(|draft| draft.wallpaper = Some("/walls/a.png".into()));
+        });
+
+        assert!(bar.is_revealed());
+        // Without a daemon there is nothing to apply to.
+        assert!(!button(&bar, "Apply").is_sensitive());
+    }
+
+    #[test]
+    fn apply_sends_the_draft_with_its_theme_and_hides_the_bar() {
+        let desktop = Desktop::start();
+        let daemon = desktop.wallr();
+        let (_store, bar) = chosen();
+
+        button(&bar, "Apply").emit_clicked();
+
+        until("the change is applied", || !bar.is_revealed());
+        let previews = daemon.previews();
+        assert_eq!(previews.len(), 1);
+        assert!(previews[0].contains(r#""no_theme":false"#));
+    }
+
+    #[test]
+    fn a_refused_apply_is_reported_and_stays_pending() {
+        let desktop = Desktop::start();
+        let daemon = desktop.wallr();
+        daemon.behave(|wallr| wallr.refusal = Some("file not found"));
+        let (store, bar) = chosen();
+
+        button(&bar, "Apply").emit_clicked();
+
+        until("the failure is recorded", || {
+            failed(&store) == Some(Action::Apply)
+        });
+        assert!(bar.is_revealed());
+    }
+
+    #[test]
+    fn an_apply_without_a_daemon_says_it_did_not_happen() {
+        let _desktop = Desktop::start();
+        let (store, bar) = chosen();
+
+        button(&bar, "Apply").emit_clicked();
+
+        until("the daemon is found missing", || {
+            store.read(|state| matches!(state.connection, Connection::Unavailable { .. }))
+        });
+        assert_eq!(failed(&store), Some(Action::Apply));
+    }
+
+    #[test]
+    fn cancel_before_anything_was_sent_only_resets_the_choice() {
+        let desktop = Desktop::start();
+        let daemon = desktop.wallr();
+        let (store, bar) = chosen();
+
+        button(&bar, "Cancel").emit_clicked();
+
+        assert_eq!(
+            store.read(|state| state.workflow.draft().wallpaper.clone()),
+            None
+        );
+        assert!(!bar.is_revealed());
+        assert!(daemon.previews().is_empty());
+    }
+
+    #[test]
+    fn cancel_after_a_preview_restores_what_the_monitors_displayed() {
+        let desktop = Desktop::start();
+        let daemon = desktop.wallr();
+        let (store, bar) = chosen();
+        store.update(|state| {
+            state
+                .preview
+                .remember_previous(vec![("DP-1".into(), "/walls/before.jpg".into())]);
+            state.preview.mark_changed();
+        });
+
+        button(&bar, "Cancel").emit_clicked();
+
+        until("the choice is cancelled", || !bar.is_revealed());
+        let previews = daemon.previews();
+        assert_eq!(previews.len(), 1);
+        assert!(previews[0].contains("/walls/before.jpg"));
+    }
+
+    #[test]
+    fn the_bar_says_when_cancel_is_not_possible() {
+        let _desktop = Desktop::start();
+        let (store, bar) = chosen();
+
+        store.update(|state| state.preview.mark_changed());
+
+        assert!(!button(&bar, "Cancel").is_sensitive());
+        let text =
+            "Unapplied changes. Cancel is not possible: the previous wallpapers are not known.";
+        assert!(label(&bar, text).is_some());
+    }
+}

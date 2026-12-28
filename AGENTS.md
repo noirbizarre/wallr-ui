@@ -36,6 +36,7 @@ src/
 ├── main.rs           the wallr-ui binary
 ├── cli.rs            argument types only
 ├── error.rs          the binary's error type
+├── testing.rs        the display, home and daemon of the widget tests
 ├── state/            what the UI knows
 │   ├── mod.rs        AppState: connection, daemon, monitors, workflow, preview
 │   ├── daemon.rs     what the daemon reports
@@ -64,7 +65,8 @@ src/
     ├── thumbnails.rs loads thumbnails in the background
     └── library.rs, preview.rs, settings.rs    one per view
 tests/
-└── architecture.rs   the module boundaries
+├── architecture.rs   the module boundaries
+└── cli.rs            the binary without a display
 ```
 
 There is no library crate: nothing here is a public API. Move logic into
@@ -73,6 +75,11 @@ modules of the binary, not into a `lib.rs`.
 Views read `AppState` through `Store::subscribe` and change it through
 `Store::update`. Blocking work runs on `gio::spawn_blocking`, and its result comes
 back to the main loop before it touches the store.
+
+## Tests
+
+A change to a view comes with a widget test in the same file: see
+[CONTRIBUTING.md](CONTRIBUTING.md#widget-tests).
 
 ## Style
 

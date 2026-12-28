@@ -581,3 +581,272 @@ fn tile() -> (gtk::Box, Tile) {
     };
     (widget, tile)
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::testing::{Desktop, all, button, find, label, until};
+
+    /// The view with its scanner, on screen.
+    struct View {
+        store: Store,
+        scanner: Scanner,
+        root: gtk::Box,
+        opened: Rc<Cell<bool>>,
+        _window: gtk::Window,
+    }
+
+    impl View {
+        /// The library is the `Pictures` folder of the test's home.
+        fn start(desktop: &Desktop) -> Self {
+            desktop.file(
+                "config/user-dirs.dirs",
+                "XDG_PICTURES_DIR=\"$HOME/Pictures\"\n",
+            );
+            let store = Store::default();
+            let scanner = Scanner::new(store.clone());
+            let opened = Rc::new(Cell::new(false));
+            let flag = Rc::clone(&opened);
+            let root = build(&store, &scanner, move || flag.set(true));
+            let window = desktop.show(&root);
+            scanner.start();
+            until("the library is scanned", || {
+                store.read(|state| state.library.scanned && !state.library.scanning)
+            });
+            Self {
+                store,
+                scanner,
+                root,
+                opened,
+                _window: window,
+            }
+        }
+
+        fn page(&self) -> String {
+            find(&self.root, |stack: &gtk::Stack| {
+                stack.child_by_name("grid").is_some()
+            })
+            .unwrap()
+            .visible_child_name()
+            .unwrap()
+            .into()
+        }
+
+        fn message(&self) -> String {
+            let page = find(&self.root, |_: &adw::StatusPage| true).unwrap();
+            page.title().into()
+        }
+
+        /// The names on the tiles on screen.
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<_> = all::<gtk::Label>(&self.grid())
+                .into_iter()
+                .filter(|label| label.is_mapped() && label.text().contains('.'))
+                .filter(|label| !label.text().contains('·'))
+                .map(|label| label.text().to_string())
+                .collect();
+            names.sort();
+            names
+        }
+
+        fn grid(&self) -> gtk::GridView {
+            find(&self.root, |_: &gtk::GridView| true).unwrap()
+        }
+
+        /// The widgets of the tile showing `name`.
+        fn tile(&self, name: &str) -> gtk::Widget {
+            label(&self.grid(), name).unwrap().parent().unwrap()
+        }
+
+        fn chosen(&self) -> Option<PathBuf> {
+            self.store
+                .read(|state| state.workflow.draft().wallpaper.clone())
+        }
+
+        fn selection(&self) -> gtk::SingleSelection {
+            self.grid().model().and_downcast().unwrap()
+        }
+    }
+
+    fn walls(desktop: &Desktop) {
+        desktop.image("Pictures/lake.png");
+        desktop.image("Pictures/city.png");
+        desktop.file("Pictures/waves.mp4", "");
+        desktop.file("Pictures/broken.png", "not an image");
+    }
+
+    #[test]
+    fn each_wallpaper_has_a_tile_with_its_picture_or_an_icon() {
+        let desktop = Desktop::start();
+        walls(&desktop);
+
+        let view = View::start(&desktop);
+
+        assert_eq!(view.page(), "grid");
+        until("the tiles are on screen", || view.names().len() == 4);
+        let icon = |name| {
+            let image = find(&view.tile(name), |image: &gtk::Image| {
+                image.pixel_size() == 48
+            })
+            .unwrap();
+            image
+                .get_visible()
+                .then(|| image.icon_name().unwrap().to_string())
+        };
+        until("the thumbnails are loaded", || {
+            icon("lake.png").is_none()
+                && icon("broken.png").as_deref() == Some("image-missing-symbolic")
+        });
+        assert_eq!(
+            icon("waves.mp4").as_deref(),
+            Some("video-x-generic-symbolic")
+        );
+        assert!(label(&view.tile("lake.png"), "PNG · 64×40 · Pictures").is_some());
+    }
+
+    #[test]
+    fn a_search_narrows_the_grid_without_losing_the_choice() {
+        let desktop = Desktop::start();
+        walls(&desktop);
+        let view = View::start(&desktop);
+        until("the tiles are on screen", || view.names().len() == 4);
+        view.selection().set_selected(0);
+        let chosen = view.chosen();
+        assert!(chosen.is_some());
+        let search = find(&view.root, |_: &gtk::SearchEntry| true).unwrap();
+
+        search.set_text("waves");
+        until("only the video is left", || view.names() == ["waves.mp4"]);
+        assert_eq!(view.chosen(), chosen);
+
+        search.set_text("nothing");
+        until("the page says so", || view.page() == "message");
+        assert_eq!(view.message(), "No matching wallpapers");
+    }
+
+    #[test]
+    fn a_favourite_is_saved_and_can_be_filtered_on() {
+        let desktop = Desktop::start();
+        walls(&desktop);
+        let view = View::start(&desktop);
+        until("the tiles are on screen", || view.names().len() == 4);
+
+        button(&view.tile("city.png"), "Add to favourites").emit_clicked();
+        button(&view.root, "Show favourites only")
+            .downcast::<gtk::ToggleButton>()
+            .unwrap()
+            .set_active(true);
+
+        until("only the favourite is left", || {
+            view.names() == ["city.png"]
+        });
+        let saved = desktop.home().join("config/wallr-ui/library.json");
+        until("the favourite is saved", || {
+            std::fs::read_to_string(&saved).is_ok_and(|content| content.contains("city.png"))
+        });
+
+        button(&view.tile("city.png"), "Remove from favourites").emit_clicked();
+
+        until("nothing is left", || view.page() == "message");
+    }
+
+    #[test]
+    fn choosing_a_tile_edits_the_draft_and_activating_it_opens_the_preview() {
+        let desktop = Desktop::start();
+        walls(&desktop);
+        let view = View::start(&desktop);
+        until("the tiles are on screen", || view.names().len() == 4);
+
+        view.selection().set_selected(1);
+        assert!(!view.opened.get());
+        let first = view.chosen();
+        view.grid().emit_by_name::<()>("activate", &[&2_u32]);
+
+        assert!(view.opened.get());
+        assert_ne!(view.chosen(), first);
+    }
+
+    #[test]
+    fn the_highlight_follows_the_draft() {
+        let desktop = Desktop::start();
+        walls(&desktop);
+        let view = View::start(&desktop);
+        let city = desktop.home().join("Pictures/city.png");
+
+        view.store.update(|state| {
+            state
+                .workflow
+                .edit(|draft| draft.wallpaper = Some(city.clone()));
+        });
+        let selected = view.selection().selected_item();
+        assert_eq!(
+            selected.and_then(|item| wallpaper(&item)).unwrap().path,
+            city
+        );
+
+        view.store
+            .update(|state| state.workflow.edit(|draft| draft.wallpaper = None));
+        assert_eq!(view.selection().selected(), gtk::INVALID_LIST_POSITION);
+    }
+
+    #[test]
+    fn a_refresh_lists_new_files() {
+        let desktop = Desktop::start();
+        desktop.image("Pictures/lake.png");
+        let view = View::start(&desktop);
+
+        desktop.image("Pictures/new.png");
+        button(&view.root, "Look for new wallpapers").emit_clicked();
+
+        until("the new file is listed", || {
+            view.names() == ["lake.png", "new.png"]
+        });
+    }
+
+    #[test]
+    fn folders_can_be_removed_until_the_page_asks_for_one() {
+        let desktop = Desktop::start();
+        desktop.image("Pictures/lake.png");
+        let view = View::start(&desktop);
+
+        button(&view.root, "Remove from the library; the files are kept").emit_clicked();
+
+        until("no folder is left", || {
+            view.page() == "message" && view.message() == "No wallpaper folder"
+        });
+        assert!(all::<adw::ActionRow>(&view.root).is_empty());
+    }
+
+    #[test]
+    fn an_empty_folder_says_so() {
+        let desktop = Desktop::start();
+        desktop.file("Pictures/notes.txt", "");
+
+        let view = View::start(&desktop);
+
+        assert_eq!(view.message(), "No wallpapers found");
+    }
+
+    #[test]
+    fn an_unreadable_folder_is_explained() {
+        let desktop = Desktop::start();
+        desktop.image("Pictures/lake.png");
+        let view = View::start(&desktop);
+        let banner = find(&view.root, |_: &adw::Banner| true).unwrap();
+        assert!(!banner.is_revealed());
+
+        // Beside a readable folder, a banner reports it.
+        view.scanner.add_folder(desktop.home().join("gone"));
+        until("the banner reports it", || banner.is_revealed());
+        assert!(banner.title().contains("gone"));
+
+        // Alone, the whole page does.
+        view.scanner.remove_folder(&desktop.home().join("Pictures"));
+        until("the page reports it", || {
+            view.page() == "message" && view.message() == "Cannot read the wallpaper folders"
+        });
+        assert!(!banner.is_revealed());
+    }
+}

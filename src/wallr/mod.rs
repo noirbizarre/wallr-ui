@@ -9,6 +9,9 @@ mod protocol;
 mod socket;
 
 pub(crate) use client::Client;
+/// For the widget tests, which need a daemon to talk to.
+#[cfg(test)]
+pub(crate) use client::fake::serve;
 
 use crate::error::{Error, Result};
 use crate::state::{Displayed, Format, Report, Settings, Target, Version};

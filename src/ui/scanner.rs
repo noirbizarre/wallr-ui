@@ -215,3 +215,86 @@ fn crashed() -> Problem {
         help: "Refresh, and report the problem if it happens again.".into(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::testing::{Desktop, until};
+
+    const SAVED: &str = "config/wallr-ui/library.json";
+
+    fn started() -> (Store, Scanner) {
+        let store = Store::default();
+        let scanner = Scanner::new(store.clone());
+        scanner.start();
+        until("the library is scanned", || {
+            store.read(|state| state.library.scanned && !state.library.scanning)
+        });
+        (store, scanner)
+    }
+
+    fn settings_problem(store: &Store) -> Option<Problem> {
+        store.read(|state| state.library.settings_problem.clone())
+    }
+
+    #[test]
+    fn a_folder_added_twice_is_saved_once() {
+        let desktop = Desktop::start();
+        desktop.image("walls/lake.png");
+        let walls = desktop.home().join("walls");
+        let (store, scanner) = started();
+
+        scanner.add_folder(walls.clone());
+        scanner.add_folder(walls.clone());
+
+        until("the folder is scanned and saved", || {
+            store.read(|state| state.library.wallpapers.len() == 1)
+                && std::fs::read_to_string(desktop.home().join(SAVED))
+                    .is_ok_and(|content| content.matches("walls\"").count() == 1)
+        });
+    }
+
+    #[test]
+    fn a_damaged_settings_file_is_reported_and_left_alone() {
+        let desktop = Desktop::start();
+        let saved = desktop.file(SAVED, "{");
+
+        let (store, scanner) = started();
+        scanner.set_favourite("/walls/a.png".into(), true);
+        crate::testing::pass(std::time::Duration::from_millis(100));
+
+        assert!(settings_problem(&store).is_some());
+        assert_eq!(std::fs::read_to_string(saved).unwrap(), "{");
+    }
+
+    #[test]
+    fn a_failed_save_is_reported() {
+        let desktop = Desktop::start();
+        let (store, scanner) = started();
+        // A file where the folder should be.
+        desktop.file("config/wallr-ui", "");
+
+        scanner.set_favourite("/walls/a.png".into(), true);
+
+        until("the failure is reported", || {
+            settings_problem(&store).is_some()
+        });
+    }
+
+    #[test]
+    fn nothing_changes_before_the_settings_are_read() {
+        let _desktop = Desktop::start();
+        let store = Store::default();
+        let scanner = Scanner::new(store.clone());
+
+        scanner.add_folder("/walls".into());
+        scanner.set_favourite("/walls/a.png".into(), true);
+        scanner.refresh();
+
+        assert!(store.read(|state| state.library.folders.is_empty()
+            && state.library.favourites.is_empty()
+            && !state.library.scanning));
+    }
+}

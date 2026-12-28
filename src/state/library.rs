@@ -253,4 +253,25 @@ mod tests {
 
         assert_eq!(library.page(), Page::Grid);
     }
+
+    #[rstest]
+    #[case("a.png", "PNG", false)]
+    #[case("a.jpeg", "JPEG", false)]
+    #[case("a.webp", "WebP", false)]
+    #[case("a.gif", "GIF", false)]
+    #[case("a.mp4", "MP4", true)]
+    #[case("a.webm", "WebM", true)]
+    #[case("a.mkv", "MKV", true)]
+    #[case("a.mov", "MOV", true)]
+    #[case("a.avi", "AVI", true)]
+    #[case("a.m4v", "M4V", true)]
+    fn each_format_has_a_label_and_is_a_still_or_a_video(
+        #[case] name: &str,
+        #[case] label: &str,
+        #[case] video: bool,
+    ) {
+        let format = Format::of(Path::new(name)).unwrap();
+
+        assert_eq!((format.label(), format.is_video()), (label, video));
+    }
 }

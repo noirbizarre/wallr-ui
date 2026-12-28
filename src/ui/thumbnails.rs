@@ -130,3 +130,83 @@ fn texture(thumbnail: Thumbnail) -> gdk::Texture {
     )
     .upcast()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::testing::{Desktop, pass, until};
+
+    type Answer = Rc<RefCell<Option<Option<gdk::Texture>>>>;
+
+    fn request(thumbnails: &Thumbnails, path: &std::path::Path) -> Answer {
+        let answer = Answer::default();
+        let record = Rc::clone(&answer);
+        thumbnails.request((path.to_path_buf(), None), move |texture| {
+            record.replace(Some(texture));
+        });
+        answer
+    }
+
+    fn loaded(answer: &Answer) -> Option<gdk::Texture> {
+        until("the thumbnail is loaded", || answer.borrow().is_some());
+        answer.borrow().clone().flatten()
+    }
+
+    #[test]
+    fn a_thumbnail_is_cached_once_loaded() {
+        let desktop = Desktop::start();
+        let image = desktop.image("lake.png");
+        let thumbnails = Thumbnails::default();
+
+        let first = request(&thumbnails, &image);
+        assert_eq!(loaded(&first).unwrap().width(), 64);
+        let second = request(&thumbnails, &image);
+
+        // At once, without waiting for the main loop.
+        assert!(second.borrow().is_some());
+    }
+
+    #[test]
+    fn an_unreadable_image_has_no_thumbnail() {
+        let desktop = Desktop::start();
+        let broken = desktop.file("broken.png", "not an image");
+
+        let answer = request(&Thumbnails::default(), &broken);
+
+        assert!(loaded(&answer).is_none());
+    }
+
+    #[test]
+    fn a_forgotten_tile_gets_nothing() {
+        let desktop = Desktop::start();
+        let image = desktop.image("lake.png");
+        let thumbnails = Thumbnails::default();
+        let answer = request(&thumbnails, &image);
+
+        thumbnails.forget(&(image, None));
+        pass(std::time::Duration::from_millis(200));
+
+        assert!(answer.borrow().is_none());
+    }
+
+    #[test]
+    fn every_request_is_served_and_only_the_newest_are_kept() {
+        let desktop = Desktop::start();
+        let thumbnails = Thumbnails::default();
+        let done = Rc::new(Cell::new(0));
+        // A missing file fails fast, and failures are cached like images.
+        for index in 0..=CACHED {
+            let done = Rc::clone(&done);
+            let path = desktop.home().join(format!("{index}.png"));
+            thumbnails.request((path, None), move |_| done.set(done.get() + 1));
+        }
+
+        until("every request is answered", || done.get() == CACHED + 1);
+
+        assert_eq!(thumbnails.0.borrow().cache.len(), CACHED);
+    }
+}
