@@ -4,12 +4,13 @@
 //! It is kept apart from [`crate::wallr`] because saving is a separate,
 //! explicit action: nothing that talks to the daemon may write the file.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use noyalib::Value;
 use noyalib::cst::parse_document;
+use noyalib::{Mapping, Value};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
@@ -60,12 +61,21 @@ pub(crate) fn daemon_socket(var: &dyn Fn(&str) -> Option<OsString>) -> Result<Op
 /// Write `settings` to wallr's file, leaving everything else in it as it was,
 /// comments included. Blocking.
 ///
-/// `wallpaper.monitors` is not touched: per-monitor wallpapers are issue #9.
-pub(crate) fn save(settings: &Settings, var: &dyn Fn(&str) -> Option<OsString>) -> Result<()> {
-    let Some(wallpaper) = settings.wallpaper.as_deref() else {
+/// A monitor with its own wallpaper gets a `file` in `wallpaper.monitors`. The
+/// `file` of a `connected` monitor without one is removed, because it would
+/// otherwise keep the monitor from displaying `wallpaper.default`.
+pub(crate) fn save(
+    settings: &Settings,
+    connected: &[String],
+    var: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<()> {
+    if !settings.has_wallpaper() {
         return Ok(());
-    };
-    let wallpaper = savable(wallpaper)?;
+    }
+    let all = &settings.all;
+    let default = all.wallpaper.as_deref().map(savable).transpose()?;
+    // Every path is checked before the file is touched.
+    let files = monitor_files(settings, connected)?;
     let path = config_path(var).ok_or(Error::NoConfigPath)?;
     let shown = || path.display().to_string();
     // Read again at every save, so that changes made since are kept.
@@ -85,25 +95,100 @@ pub(crate) fn save(settings: &Settings, var: &dyn Fn(&str) -> Option<OsString>) 
         source,
     })?;
 
-    let mut values = vec![
-        ("wallpaper", "default", Value::from(wallpaper)),
-        (
-            "wallpaper",
-            "mode",
-            Value::from(settings.scaling.wallr_name()),
-        ),
-    ];
-    if let Some(fps) = settings.video_fps() {
+    let mut values = Vec::new();
+    if let Some(default) = default {
+        values.push(("wallpaper", "default", Value::from(default)));
+        values.push(("wallpaper", "mode", Value::from(all.scaling.wallr_name())));
+    }
+    if let Some(fps) = all.video_fps() {
         values.push(("daemon", "max_fps", Value::from(i64::from(fps))));
     }
-    let edited = edit(&content, &values).map_err(|source| Error::ConfigNotEditable {
-        path: shown(),
-        source,
-    })?;
+    let edited = edit(&content, &values)
+        .and_then(|content| edit_monitors(&content, &files))
+        .map_err(|source| Error::ConfigNotEditable {
+            path: shown(),
+            source,
+        })?;
     files::replace(&path, edited.as_bytes()).map_err(|source| Error::ConfigNotSaved {
         path: shown(),
         source,
     })
+}
+
+/// The `file` of each monitor to change: `None` to remove it.
+fn monitor_files<'a>(
+    settings: &'a Settings,
+    connected: &'a [String],
+) -> Result<BTreeMap<&'a str, Option<&'a str>>> {
+    let default = settings.all.wallpaper.as_deref();
+    let mut files = BTreeMap::new();
+    for name in connected.iter().chain(settings.monitors.keys()) {
+        match settings.on(name).wallpaper.as_deref() {
+            Some(own) if Some(own) != default => {
+                files.insert(name.as_str(), Some(savable(own)?));
+            }
+            // Without a default there is nothing to replace the file with.
+            _ if default.is_some() && connected.contains(name) => {
+                files.insert(name.as_str(), None);
+            }
+            _ => {}
+        }
+    }
+    Ok(files)
+}
+
+/// Set or remove the `file` of monitors in the `wallpaper.monitors` list.
+fn edit_monitors(content: &str, files: &BTreeMap<&str, Option<&str>>) -> noyalib::Result<String> {
+    const LIST: &str = "wallpaper.monitors";
+    let mut document = parse_document(content)?;
+    for (&name, &file) in files {
+        let list = document
+            .as_value()
+            .get("wallpaper")
+            .and_then(|wallpaper| wallpaper.get("monitors"))
+            .cloned();
+        let entries = list.as_ref().and_then(Value::as_sequence);
+        let found = entries.and_then(|entries| {
+            entries
+                .iter()
+                .position(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
+        });
+        match (found, file) {
+            (Some(index), Some(file)) => {
+                document.set_path(&format!("{LIST}[{index}].file"), &Value::from(file))?;
+            }
+            (Some(index), None) => {
+                if entries.is_some_and(|entries| entries[index].get("file").is_some()) {
+                    document.remove(&format!("{LIST}[{index}].file"))?;
+                }
+            }
+            (None, Some(file)) => {
+                let entry: Value = [("name", name), ("file", file)]
+                    .into_iter()
+                    .map(|(key, value)| (key.to_owned(), Value::from(value)))
+                    .collect::<Mapping>()
+                    .into();
+                if entries.is_some_and(|entries| !entries.is_empty()) {
+                    document.push_back_value(LIST, &entry)?;
+                } else if list.is_some() {
+                    document.grow_value(LIST, &Value::Sequence(vec![entry]))?;
+                } else if matches!(document.as_value().get("wallpaper"), Some(Value::Null)) {
+                    // A section whose keys are all commented out, which only
+                    // `edit` can fill.
+                    let empty = edit(
+                        &document.to_string(),
+                        &[("wallpaper", "monitors", Value::Sequence(Vec::new()))],
+                    )?;
+                    document = parse_document(&empty)?;
+                    document.grow_value(LIST, &Value::Sequence(vec![entry]))?;
+                } else {
+                    document.set_path(LIST, &Value::Sequence(vec![entry]))?;
+                }
+            }
+            (None, None) => {}
+        }
+    }
+    Ok(document.to_string())
 }
 
 /// wallr expands `$NAME` and `${NAME}` in the paths of its file, and has no way
@@ -178,7 +263,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::state::ScalingMode;
+    use crate::state::{Choice, ScalingMode};
 
     fn read(content: &str) -> Result<Option<String>> {
         let dir = tempfile::tempdir().unwrap();
@@ -231,22 +316,48 @@ mod tests {
 
     fn video(wallpaper: &str) -> Settings {
         Settings {
-            wallpaper: Some(wallpaper.into()),
-            scaling: ScalingMode::Fit,
-            fps: Some(24),
+            all: Choice {
+                wallpaper: Some(wallpaper.into()),
+                scaling: ScalingMode::Fit,
+                fps: Some(24),
+            },
             ..Settings::default()
+        }
+    }
+
+    /// `all` everywhere, except `own` on each of its monitors.
+    fn with_monitors(all: Option<&str>, own: &[(&str, &str)]) -> Settings {
+        let choice = |wallpaper: &str| Choice {
+            wallpaper: Some(wallpaper.into()),
+            ..Choice::default()
+        };
+        Settings {
+            all: all.map(choice).unwrap_or_default(),
+            monitors: own
+                .iter()
+                .map(|(name, wallpaper)| ((*name).to_owned(), choice(wallpaper)))
+                .collect(),
         }
     }
 
     /// The file after saving `settings` over `content`.
     fn saved(content: Option<&str>, settings: &Settings) -> (Result<()>, Option<String>) {
+        saved_with(content, settings, &[])
+    }
+
+    fn saved_with(
+        content: Option<&str>,
+        settings: &Settings,
+        connected: &[&str],
+    ) -> (Result<()>, Option<String>) {
+        let connected: Vec<_> = connected.iter().map(|&name| name.to_owned()).collect();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("wallr/config.yaml");
         if let Some(content) = content {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, content).unwrap();
         }
-        let result = save(settings, &|name| {
+        let result = save(settings, &connected, &|name| {
             (name == "XDG_CONFIG_HOME").then(|| dir.path().into())
         });
         (result, std::fs::read_to_string(&path).ok())
@@ -334,6 +445,95 @@ mod tests {
         assert_eq!(file.as_deref(), Some(expected));
     }
 
+    /// The `file` of each monitor, as wallr would read it.
+    fn files(content: &str) -> Vec<(String, Option<String>)> {
+        let value: Value = noyalib::from_str(content).unwrap();
+        let text = |entry: &Value, key| entry.get(key).and_then(Value::as_str).map(str::to_owned);
+        value["wallpaper"]["monitors"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|entry| (text(entry, "name").unwrap(), text(entry, "file")))
+            .collect()
+    }
+
+    fn file(name: &str, file: Option<&str>) -> (String, Option<String>) {
+        (name.to_owned(), file.map(str::to_owned))
+    }
+
+    #[rstest]
+    #[case::no_file(None)]
+    #[case::no_list(Some("wallpaper:\n  mode: tile\n"))]
+    #[case::empty_list(Some("wallpaper:\n  monitors: []\n"))]
+    #[case::null_list(Some("wallpaper:\n  monitors:\n  mode: tile\n"))]
+    #[case::commented_out_section(Some("wallpaper:\n  # mode: tile\n"))]
+    #[case::listed_without_a_file(Some("wallpaper:\n  monitors:\n    - name: DP-2\n"))]
+    #[case::listed_with_a_file(Some("wallpaper:\n  monitors: [{name: DP-2, file: old.png}]\n"))]
+    fn the_wallpaper_of_one_monitor_is_saved(
+        #[case] content: Option<&str>,
+        #[values(None, Some("/walls/a.png"))] all: Option<&str>,
+    ) {
+        let settings = with_monitors(all, &[("DP-2", "/walls/b #2.png")]);
+
+        let (result, written) = saved_with(content, &settings, &["DP-2"]);
+
+        result.unwrap();
+        assert_eq!(
+            files(&written.unwrap()),
+            [file("DP-2", Some("/walls/b #2.png"))]
+        );
+    }
+
+    #[test]
+    fn a_wallpaper_for_all_replaces_the_files_of_connected_monitors_only() {
+        let content = "wallpaper:\n  monitors:\n    - name: DP-1\n      file: a.png\n    # the projector\n    - name: HDMI-A-1\n      file: b.png # keep\n";
+
+        let (result, written) = saved_with(
+            Some(content),
+            &with_monitors(Some("/c.png"), &[]),
+            &["DP-1", "DP-2"],
+        );
+
+        result.unwrap();
+        let written = written.unwrap();
+        assert_eq!(
+            files(&written),
+            [file("DP-1", None), file("HDMI-A-1", Some("b.png"))]
+        );
+        assert!(written.contains("# the projector"), "{written}");
+        assert!(written.contains("file: b.png # keep"), "{written}");
+    }
+
+    #[test]
+    fn without_a_wallpaper_for_all_the_other_monitors_are_left_alone() {
+        let content = "wallpaper:\n  default: a.png\n  mode: tile\n  monitors:\n    - name: DP-1\n      file: b.png\n";
+
+        let (result, written) = saved_with(
+            Some(content),
+            &with_monitors(None, &[("DP-2", "/c.png")]),
+            &["DP-1", "DP-2"],
+        );
+
+        result.unwrap();
+        let written = written.unwrap();
+        assert_eq!(
+            files(&written),
+            [file("DP-1", Some("b.png")), file("DP-2", Some("/c.png"))]
+        );
+        assert!(written.starts_with("wallpaper:\n  default: a.png\n  mode: tile\n"));
+    }
+
+    #[test]
+    fn a_path_of_one_monitor_that_wallr_would_expand_is_refused() {
+        let (result, written) = saved(
+            None,
+            &with_monitors(Some("/a.png"), &[("DP-1", "/$HOME.png")]),
+        );
+
+        assert!(matches!(result, Err(Error::UnsavableWallpaper { .. })));
+        assert_eq!(written, None);
+    }
+
     #[test]
     fn an_image_leaves_the_frame_rate_limit_alone() {
         let (result, file) = saved(Some("daemon:\n  max_fps: 60\n"), &video("/walls/a.png"));
@@ -378,10 +578,8 @@ mod tests {
     #[test]
     fn a_path_that_is_not_utf8_is_refused() {
         use std::os::unix::ffi::OsStringExt;
-        let settings = Settings {
-            wallpaper: Some(OsString::from_vec(b"/walls/\xff.png".to_vec()).into()),
-            ..Settings::default()
-        };
+        let mut settings = video("/a.png");
+        settings.all.wallpaper = Some(OsString::from_vec(b"/walls/\xff.png".to_vec()).into());
 
         let (result, file) = saved(None, &settings);
 
@@ -399,7 +597,7 @@ mod tests {
 
     #[test]
     fn saving_without_a_home_is_reported() {
-        let result = save(&video("/a.png"), &|_| None);
+        let result = save(&video("/a.png"), &[], &|_| None);
 
         assert!(matches!(result, Err(Error::NoConfigPath)));
     }
@@ -411,7 +609,7 @@ mod tests {
         // root, which ignores permissions.
         let path = dir.path().join("c".repeat(255));
 
-        let result = save(&video("/a.png"), &|name| {
+        let result = save(&video("/a.png"), &[], &|name| {
             (name == "WALLR_CONFIG").then(|| path.clone().into())
         });
 
@@ -425,7 +623,7 @@ mod tests {
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
 
-        let result = save(&video("/a.png"), &|name| {
+        let result = save(&video("/a.png"), &[], &|name| {
             (name == "WALLR_CONFIG").then(|| file.join("config.yaml").into())
         });
 

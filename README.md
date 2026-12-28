@@ -17,7 +17,8 @@
 
 A GTK4 and libadwaita user interface for [wallr](https://github.com/programmersd21/wallr),
 an animated wallpaper engine for Wayland. It is in early development: you can browse your wallpapers,
-preview them on your monitors, apply or cancel the preview, and save your choice to wallr's configuration.
+preview them on all or some of your monitors, apply or cancel the preview, and save your choice to wallr's
+configuration.
 
 ## Installation
 
@@ -68,6 +69,21 @@ thumbnails are created again each time wallr-ui starts
 Selecting a wallpaper displays it on all your monitors. In the Preview view you can then change the scaling mode and,
 for a video, the frame rate limit, and the monitors follow. No theme is generated for a preview.
 
+## Monitors
+
+The Preview view lists the connected monitors with their connector name, make and model, resolution, last recorded
+wallpaper and chosen wallpaper. wallr does not report
+[what a monitor displays](docs/wallr-gaps.md#no-command-returns-the-wallpaper-each-monitor-displays).
+
+- Tick one or more monitors to choose a wallpaper, a scaling mode and a frame rate limit for them only. Ticking a
+  monitor changes nothing on the monitors by itself.
+- With All monitors ticked, what you change applies to every monitor. For example, changing the scaling mode keeps
+  the different wallpapers of your monitors.
+- A monitor that you unplug keeps its choice. If that choice changes while it is unplugged, the monitor receives it
+  when you plug it in again.
+- A monitor is known by its connector name, such as `DP-1`, so it counts as another monitor
+  [on another connector](docs/wallr-gaps.md#a-monitor-is-identified-by-its-connector-only).
+
 wallr records each preview like a permanent change
 ([details](docs/wallr-gaps.md#a-preview-is-recorded-like-a-permanent-wallpaper-change)):
 
@@ -82,9 +98,10 @@ and Cancel.
 - Apply keeps what you chose and generates its theme. wallr has no apply command, so wallr-ui sends the wallpaper
   again, which runs your hooks and reload commands a second time and restarts a video. wallr's configuration file is
   not changed.
-- Cancel brings back what you last applied, and resets the controls to match.
-- If you have not applied anything since opening wallr-ui, Cancel gives each monitor the wallpaper it had before your
-  first preview, and leaves no wallpaper selected. These wallpapers come back with Fill scaling and wallr's frame rate
+  One theme is generated, from the wallpaper you chose last.
+- Cancel brings back what you last applied to each monitor, and resets the controls to match.
+- A monitor to which you have applied nothing since opening wallr-ui gets the wallpaper it had before your first
+  preview. These wallpapers come back with Fill scaling and wallr's frame rate
   ([details](docs/wallr-gaps.md#no-command-returns-the-scaling-mode-or-frame-rate-in-use)). The Preview view lists
   them.
 - Cancel is not available when wallr's history does not say what was displayed
@@ -103,9 +120,15 @@ and it does not reload wallr.
 
 | Your choice | Setting |
 |---|---|
-| Wallpaper | `wallpaper.default` |
-| Scaling mode | `wallpaper.mode` |
-| Frame rate limit, for a video and above 0 | `daemon.max_fps` |
+| Wallpaper for all monitors | `wallpaper.default` |
+| Wallpaper of one monitor | the `file` of its entry in `wallpaper.monitors` |
+| Scaling mode for all monitors | `wallpaper.mode` |
+| Frame rate limit for all monitors, for a video and above 0 | `daemon.max_fps` |
+
+When you save a wallpaper for all monitors, the `file` of each connected monitor without its own choice is removed,
+so that the monitor displays `wallpaper.default`. The entries of unplugged monitors are kept. The scaling mode and
+frame rate limit of one monitor
+[cannot be saved](docs/wallr-gaps.md#the-scaling-mode-and-frame-rate-limit-cannot-be-saved-for-one-monitor).
 
 Other settings and comments are kept. A "Saved" message appears once the file is written. If saving fails, a banner
 gives the reason and a Retry button, and the file is left as it was. Save refuses a wallpaper path containing `$NAME`

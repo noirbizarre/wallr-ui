@@ -10,7 +10,7 @@ use adw::{gio, glib};
 use super::problem;
 use super::store::{Store, WeakStore};
 use crate::error::Error;
-use crate::state::{AppState, Problem, Settings};
+use crate::state::{Action, AppState, Problem, Request};
 use crate::wallr::{self, Outcome};
 
 /// Long enough to skip the wallpapers passed over with the arrow keys, short
@@ -18,7 +18,7 @@ use crate::wallr::{self, Outcome};
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// The preview waiting for the user to stop editing.
-type Pending = Rc<RefCell<Option<(Settings, glib::SourceId)>>>;
+type Pending = Rc<RefCell<Option<(Vec<Request>, glib::SourceId)>>>;
 
 pub(super) fn follow(store: &Store) {
     let pending = Pending::default();
@@ -27,14 +27,14 @@ pub(super) fn follow(store: &Store) {
         let next = state.next_preview();
         // Other changes, such as a poll of the daemon, must not restart the
         // wait.
-        if pending.borrow().as_ref().map(|(settings, _)| settings) == next.as_ref() {
+        if pending.borrow().as_ref().map(|(requests, _)| requests) == next.as_ref() {
             return;
         }
         if let Some((_, timer)) = pending.take() {
             timer.remove();
         }
-        if let Some(settings) = next {
-            pending.replace(Some((settings, wait(&weak, &pending))));
+        if let Some(requests) = next {
+            pending.replace(Some((requests, wait(&weak, &pending))));
         }
     });
 }
@@ -44,27 +44,28 @@ fn wait(store: &WeakStore, pending: &Pending) -> glib::SourceId {
     let pending = Rc::clone(pending);
     glib::timeout_add_local_once(DEBOUNCE, move || {
         // Taken first: removing a timer that has fired panics.
-        let Some((settings, _)) = pending.take() else {
+        let Some((requests, _)) = pending.take() else {
             return;
         };
         if let Some(store) = store.upgrade() {
-            glib::spawn_future_local(send(store, settings));
+            glib::spawn_future_local(send(store, requests));
         }
     })
 }
 
-async fn send(store: Store, settings: Settings) {
+async fn send(store: Store, requests: Vec<Request>) {
     let read_previous = store.read(AppState::reads_previous);
-    store.update(|state| state.preview.begin(settings.clone()));
+    store.update(|state| state.preview.begin(Action::Preview, requests.clone()));
     transmit(
         &store,
-        move || wallr::preview(&settings, read_previous),
-        |state| state.preview.succeeded(),
+        move || wallr::send(&requests, read_previous),
+        |_| {},
     )
     .await;
 }
 
-/// Run `request` and record what it led to. `succeeded` records its success.
+/// Run `request`, which sends the requests in flight, and record what it led to.
+/// `succeeded` records the success of them all.
 pub(super) async fn transmit(
     store: &Store,
     request: impl FnOnce() -> Outcome + Send + 'static,
@@ -74,10 +75,8 @@ pub(super) async fn transmit(
     let outcome = gio::spawn_blocking(request).await;
     store.update(|state| {
         let Ok(outcome) = outcome else {
-            // The worker panicked; the panic hook has already reported it. How
-            // far it got is not known.
-            state.preview.mark_changed();
-            return state.preview.failed(Problem {
+            // The panic hook has already reported it.
+            return state.preview.crashed(Problem {
                 reason: "Sending to the monitors crashed".into(),
                 help: "Retry, and report the problem if it happens again.".into(),
             });
@@ -85,18 +84,50 @@ pub(super) async fn transmit(
         if let Some(displayed) = outcome.previous {
             state.preview.remember_previous(displayed);
         }
-        if outcome.changed {
-            state.preview.mark_changed();
-        }
-        match outcome.result {
-            Ok(()) => succeeded(state),
-            Err(error @ Error::DaemonUnavailable { .. }) => {
-                let lost = problem(&error);
-                // A preview is sent again once a poll finds the daemon.
-                state.preview.not_sent(lost.clone());
-                state.daemon_lost(lost.reason, lost.help);
+        let requests = state.preview.requests().to_vec();
+        let answers: Vec<_> = match outcome.answers {
+            Ok(answers) => answers
+                .into_iter()
+                .map(|answer| (answer.changed, answer.result.err()))
+                .collect(),
+            // Nothing was sent, so every request failed for the same reason.
+            Err(error) => {
+                let lost = matches!(error, Error::DaemonUnavailable { .. });
+                let problem = problem(&error);
+                for request in &requests {
+                    if lost {
+                        state.not_sent(request, problem.clone());
+                    } else {
+                        state.answered(request, false, Some(problem.clone()));
+                    }
+                }
+                state.finish();
+                if lost {
+                    state.daemon_lost(problem.reason, problem.help);
+                }
+                return;
             }
-            Err(error) => state.preview.failed(problem(&error)),
+        };
+        let mut failed = false;
+        let mut lost = None;
+        for (request, (changed, error)) in requests.iter().zip(answers) {
+            failed |= error.is_some();
+            match error {
+                Some(error @ Error::DaemonUnavailable { .. }) => {
+                    let problem = problem(&error);
+                    // A preview is sent again once a poll finds the daemon.
+                    state.not_sent(request, problem.clone());
+                    lost = Some(problem);
+                }
+                error => state.answered(request, changed, error.as_ref().map(problem)),
+            }
+        }
+        state.finish();
+        if !failed {
+            succeeded(state);
+        }
+        if let Some(lost) = lost {
+            state.daemon_lost(lost.reason, lost.help);
         }
     });
 }
@@ -108,7 +139,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::state::{Action, Connection};
+    use crate::state::Connection;
     use crate::testing::{Desktop, pass, until};
 
     fn following() -> Store {
@@ -119,11 +150,7 @@ mod tests {
     }
 
     fn choose(store: &Store, wallpaper: &str) {
-        store.update(|state| {
-            state
-                .workflow
-                .edit(|draft| draft.wallpaper = Some(wallpaper.into()));
-        });
+        store.update(|state| state.edit(|choice| choice.wallpaper = Some(wallpaper.into())));
     }
 
     #[test]
@@ -137,7 +164,7 @@ mod tests {
         choose(&store, "/walls/c.png");
 
         until("the preview is shown", || {
-            store.read(|state| state.preview.shows(state.workflow.draft()))
+            store.read(AppState::previews_draft)
         });
         pass(DEBOUNCE * 2);
         let previews = daemon.previews();
@@ -206,6 +233,12 @@ mod tests {
         let done = Rc::new(std::cell::Cell::new(false));
         let flag = Rc::clone(&done);
         let sender = store.clone();
+        let choice = crate::state::Choice::default();
+        store.update(|state| {
+            state
+                .preview
+                .begin(Action::Preview, vec![Request::new(None, &choice)]);
+        });
 
         glib::spawn_future_local(async move {
             transmit(&sender, || panic!("a bug"), |_| {}).await;
@@ -213,8 +246,6 @@ mod tests {
         });
         until("the request is over", || done.get());
 
-        assert!(store.read(|state| {
-            state.preview.has_changed_monitors() && state.preview.problem().is_some()
-        }));
+        assert!(store.read(|state| state.preview.problem().is_some()));
     }
 }

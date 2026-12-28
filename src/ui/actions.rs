@@ -10,6 +10,9 @@ use super::store::Store;
 use crate::state::{AppState, Cancellation, Connection, Problem};
 use crate::{config, wallr};
 
+const UNSAVABLE: &str =
+    "Save writes one scaling mode and frame rate limit for all monitors, not one for each.";
+
 /// Shown while the draft differs from what was last applied or saved.
 pub(super) fn bar(store: &Store) -> gtk::ActionBar {
     let status = gtk::Label::builder()
@@ -67,7 +70,14 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
             cancel.set_sensitive(state.can_cancel());
             let unknown = state.connection == Connection::Reachable
                 && state.cancellation() == Cancellation::Unknown;
-            status.set_label(if !unapplied {
+            let unsavable =
+                state.workflow.draft().has_unsavable_difference() && state.has_unsaved_wallpaper();
+            save.set_tooltip_text(Some(if unsavable {
+                UNSAVABLE
+            } else {
+                "Write to wallr's configuration file"
+            }));
+            let text = if !unapplied {
                 "Applied, not saved"
             } else if unknown {
                 "Unapplied changes. Cancel is not possible: the previous wallpapers are not known."
@@ -75,7 +85,13 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
                 "Saved, not applied"
             } else {
                 "Unapplied changes"
-            });
+            };
+            // Said next to Save, before the user relies on it.
+            if unsavable {
+                status.set_label(&format!("{text}\n{UNSAVABLE}"));
+            } else {
+                status.set_label(text);
+            }
         }
     ));
     bar
@@ -85,7 +101,7 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
 pub(super) fn save(store: &Store) {
     let mut written = None;
     store.update(|state| written = state.begin_save());
-    let Some(settings) = written else {
+    let Some((settings, connected)) = written else {
         return;
     };
     // Keeps the application running until the file is written, even if the
@@ -94,9 +110,10 @@ pub(super) fn save(store: &Store) {
     let store = store.clone();
     glib::spawn_future_local(async move {
         let request = settings.clone();
-        let saved =
-            gio::spawn_blocking(move || config::save(&request, &|name| std::env::var_os(name)))
-                .await;
+        let saved = gio::spawn_blocking(move || {
+            config::save(&request, &connected, &|name| std::env::var_os(name))
+        })
+        .await;
         store.update(|state| match saved {
             Ok(Ok(())) => state.save_succeeded(settings),
             Ok(Err(error)) => state.save_failed(problem(&error)),
@@ -113,15 +130,14 @@ pub(super) fn apply(store: &Store) {
     let read_previous = store.read(AppState::reads_previous);
     let mut sent = None;
     store.update(|state| sent = state.begin_apply());
-    let Some(settings) = sent else {
+    let Some((settings, requests)) = sent else {
         return;
     };
     let store = store.clone();
     glib::spawn_future_local(async move {
-        let request = settings.clone();
         transmit(
             &store,
-            move || wallr::apply(&request, read_previous),
+            move || wallr::send(&requests, read_previous),
             |state| state.apply_succeeded(settings),
         )
         .await;
@@ -137,10 +153,11 @@ pub(super) fn cancel(store: &Store) {
     };
     let store = store.clone();
     glib::spawn_future_local(async move {
+        let requests = restore.clone();
         transmit(
             &store,
-            move || wallr::restore(&restore),
-            |state| state.cancel_succeeded(&cancelled),
+            move || wallr::send(&requests, false),
+            |state| state.cancel_succeeded(&cancelled, &restore),
         )
         .await;
     });
@@ -151,7 +168,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::state::Action;
+    use crate::state::{Action, Request};
     use crate::testing::{Desktop, button, label, until};
 
     /// The bar over a state that has one unapplied choice.
@@ -160,9 +177,7 @@ mod tests {
         let bar = bar(&store);
         store.update(|state| {
             state.connection = Connection::Reachable;
-            state
-                .workflow
-                .edit(|draft| draft.wallpaper = Some("/walls/a.png".into()));
+            state.edit(|choice| choice.wallpaper = Some("/walls/a.png".into()));
         });
         (store, bar)
     }
@@ -179,9 +194,7 @@ mod tests {
         assert!(!bar.is_revealed());
 
         store.update(|state| {
-            state
-                .workflow
-                .edit(|draft| draft.wallpaper = Some("/walls/a.png".into()));
+            state.edit(|choice| choice.wallpaper = Some("/walls/a.png".into()));
         });
 
         assert!(bar.is_revealed());
@@ -293,6 +306,14 @@ mod tests {
         assert_eq!(failed(&store), Some(Action::Apply));
     }
 
+    /// Record that a preview reached the monitors.
+    fn touch(state: &mut AppState) {
+        let request = Request::new(None, state.choice());
+        state.preview.begin(Action::Preview, vec![request.clone()]);
+        state.answered(&request, true, None);
+        state.finish();
+    }
+
     #[test]
     fn cancel_before_anything_was_sent_only_resets_the_choice() {
         let desktop = Desktop::start();
@@ -301,10 +322,7 @@ mod tests {
 
         button(&bar, "Cancel").emit_clicked();
 
-        assert_eq!(
-            store.read(|state| state.workflow.draft().wallpaper.clone()),
-            None
-        );
+        assert_eq!(store.read(|state| state.choice().wallpaper.clone()), None);
         assert!(!bar.is_revealed());
         assert!(daemon.previews().is_empty());
     }
@@ -318,7 +336,7 @@ mod tests {
             state
                 .preview
                 .remember_previous(vec![("DP-1".into(), "/walls/before.jpg".into())]);
-            state.preview.mark_changed();
+            touch(state);
         });
 
         button(&bar, "Cancel").emit_clicked();
@@ -334,7 +352,7 @@ mod tests {
         let _desktop = Desktop::start();
         let (store, bar) = chosen();
 
-        store.update(|state| state.preview.mark_changed());
+        store.update(touch);
 
         assert!(!button(&bar, "Cancel").is_sensitive());
         let text =

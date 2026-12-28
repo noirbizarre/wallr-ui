@@ -43,7 +43,7 @@ On a configuration screen, the user's edits are previewed on the monitors.
   - the [list of commands](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22),
   - the [history recording](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/history/mod.rs#L144-L171).
 - Workaround: before the first preview, read entry `#1` of each monitor with `history_list`. `wallr history` returned
-  one such entry per monitor on wallr 0.13.0.
+  one such entry per monitor on wallr 0.13.0. The monitor list in wallr-ui calls it the last recorded wallpaper.
 - Not known: whether entry `#1` is still correct after a monitor has been blanked.
 - Capability to contribute: a command that returns the wallpaper and its settings for each monitor.
 
@@ -143,8 +143,30 @@ On a configuration screen, the user's edits are previewed on the monitors.
 ## A monitor with its own file ignores the saved wallpaper
 
 - Effect on the user: a monitor listed in `wallpaper.monitors` with a `file` keeps it instead of the wallpaper they
-  saved.
+  saved for all monitors.
 - Source: [`configured_wallpaper_path`](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/wayland.rs).
-- Workaround: wallr-ui leaves `wallpaper.monitors` unchanged. Wallpapers per monitor are
-  [issue #9](https://github.com/noirbizarre/wallr-ui/issues/9).
+- Workaround: when the user saves a wallpaper for all monitors, wallr-ui removes the `file` of each connected monitor
+  without its own choice. A monitor that is not connected keeps its `file`, as does every monitor when the daemon is
+  not available.
 - Capability to contribute: none. This is how wallr is configured.
+
+## The scaling mode and frame rate limit cannot be saved for one monitor
+
+- Effect on the user: they can preview and apply a scaling mode or frame rate limit for one monitor, but Save writes
+  the values chosen for all monitors.
+- Source: the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md),
+  where an entry of `wallpaper.monitors` has a `name` and a `file` only.
+- Workaround: wallr-ui says so next to Save.
+- Capability to contribute: `mode` and `max_fps` in each entry of `wallpaper.monitors`.
+
+## A monitor is identified by its connector only
+
+- Effect on the user: a monitor moved to another connector is treated as another monitor, and does not get the
+  wallpaper chosen or saved for it.
+- Sources:
+  - the [`monitor_list` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L900-L918),
+    which returns a name and a resolution,
+  - the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md),
+    where `wallpaper.monitors` entries are matched by `name`.
+- Workaround: none. wallr-ui shows the make and model that GTK reports for the same connector.
+- Capability to contribute: the make, model and serial number in `monitor_list`, and matching on them.
