@@ -16,8 +16,8 @@ On a configuration screen, the user's edits are previewed on the monitors.
 
 ## A preview is recorded like a permanent wallpaper change
 
-- Effect on the user: every wallpaper they try stays in the wallpaper history, and counts as their manual choice for
-  the current workspace.
+- Effect on the user: every wallpaper they select in wallr-ui stays in the wallpaper history, and counts as their
+  manual choice for the current workspace.
 - Source: the
   [`preview` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L541-L686).
 - Workaround for Cancel: wallr-ui sends a `preview` of the previous wallpaper. The tried wallpapers stay in the

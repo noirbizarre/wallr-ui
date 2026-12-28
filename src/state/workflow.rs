@@ -14,7 +14,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "driven by the preview and save actions, issues #6 to #8"
+        reason = "driven by the apply and save actions, issues #7 and #8"
     )
 )]
 

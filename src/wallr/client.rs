@@ -16,6 +16,8 @@ const MAX_RESPONSE: u64 = 1024 * 1024;
 const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
 /// wallr's own bound: decoding a video and generating a theme take long.
 const CHANGE_TIMEOUT: Duration = Duration::from_secs(120);
+/// wallr fades images over 2 s by default, too slow to compare settings.
+const TRANSITION_MS: u32 = 300;
 
 /// A handle on a daemon socket. It holds no connection: wallr closes each one
 /// after a single answer.
@@ -53,15 +55,12 @@ impl Client {
 
     /// Display a wallpaper. wallr records it as a permanent choice and runs the
     /// user's hooks: see `docs/wallr-gaps.md`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by the draft preview, issue #6")
-    )]
     pub(crate) fn preview(
         &self,
         wallpaper: &Path,
         monitor: Option<&str>,
         scaling: ScalingMode,
+        fps: Option<u32>,
         no_theme: bool,
     ) -> Result<()> {
         let path = wallpaper.to_str().ok_or_else(|| Error::UnsendablePath {
@@ -71,6 +70,8 @@ impl Client {
             path,
             monitor,
             scaling_mode: protocol::scaling_mode(scaling),
+            fps,
+            duration_ms: TRANSITION_MS,
             no_theme,
         };
         self.send(&command, CHANGE_TIMEOUT).map(drop)
@@ -321,10 +322,13 @@ mod tests {
     fn a_preview_is_accepted() {
         let daemon = replying(r#"{"success":true,"message":null}"#);
 
-        let result =
-            daemon
-                .client()
-                .preview(Path::new("/walls/a.jpg"), None, ScalingMode::Fill, true);
+        let result = daemon.client().preview(
+            Path::new("/walls/a.jpg"),
+            None,
+            ScalingMode::Fill,
+            None,
+            true,
+        );
 
         assert!(result.is_ok());
     }
