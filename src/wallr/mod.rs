@@ -14,7 +14,7 @@ pub(crate) use client::Client;
 pub(crate) use client::fake::serve;
 
 use crate::error::{Error, Result};
-use crate::state::{Displayed, Report, Settings, Target, Version};
+use crate::state::{Displayed, Report, Request, Version};
 
 /// The oldest release with every command wallr-ui sends.
 const MINIMUM_VERSION: Version = Version {
@@ -32,10 +32,16 @@ pub(crate) fn poll() -> Result<Report> {
     report(&Client::discover(&var)?)
 }
 
-/// What one request to change the monitors led to.
+/// What a batch of requests to change the monitors led to.
 pub(crate) struct Outcome {
     /// What was displayed before, when it was asked for and could be read.
     pub(crate) previous: Option<Displayed>,
+    /// One answer for each request, in order, or why none was sent.
+    pub(crate) answers: Result<Vec<Answer>>,
+}
+
+/// How wallr answered one request.
+pub(crate) struct Answer {
     /// Whether the monitors changed, or may have.
     pub(crate) changed: bool,
     pub(crate) result: Result<()>,
@@ -45,68 +51,47 @@ impl Outcome {
     fn unsent(error: Error) -> Self {
         Self {
             previous: None,
-            changed: false,
-            result: Err(error),
+            answers: Err(error),
         }
     }
 }
 
-/// Display `settings` on the monitors. Blocking, like [`poll`].
+/// Display `requests` on the monitors. Blocking, like [`poll`].
+///
+/// wallr has no apply or cancel command, so both are previews too.
 ///
 /// `read_previous` asks what the preview replaces, which only this moment can
 /// tell: wallr records a preview as the current wallpaper.
-pub(crate) fn preview(settings: &Settings, read_previous: bool) -> Outcome {
-    with_client(|client| send(client, settings, read_previous, false))
-}
-
-/// Keep `settings`. wallr has no apply command, so this sends them again, this
-/// time generating the theme. Blocking.
-pub(crate) fn apply(settings: &Settings, read_previous: bool) -> Outcome {
-    with_client(|client| send(client, settings, read_previous, true))
-}
-
-/// Bring back what was displayed before. Blocking.
-pub(crate) fn restore(restore: &[Settings]) -> Outcome {
-    with_client(|client| send_all(client, restore))
-}
-
-fn with_client(request: impl FnOnce(&Client) -> Outcome) -> Outcome {
+pub(crate) fn send(requests: &[Request], read_previous: bool) -> Outcome {
     let var = |name: &str| std::env::var_os(name);
     match Client::discover(&var) {
-        Ok(client) => request(&client),
+        Ok(client) => send_with(&client, requests, read_previous),
         Err(error) => Outcome::unsent(error),
     }
 }
 
-fn send(client: &Client, settings: &Settings, read_previous: bool, theme: bool) -> Outcome {
+/// Every request is tried, so that one failure does not leave the other monitors
+/// unchanged.
+fn send_with(client: &Client, requests: &[Request], read_previous: bool) -> Outcome {
     let previous = match read_previous.then(|| client.last_wallpapers()).transpose() {
         Ok(previous) => previous,
         // Sending anyway would lose what Cancel has to bring back.
         Err(error) => return Outcome::unsent(error),
     };
-    let result = display(client, settings, theme);
+    let answers = requests
+        .iter()
+        .map(|request| {
+            let result = display(client, request);
+            Answer {
+                changed: may_have_changed(&result),
+                result,
+            }
+        })
+        .collect();
     Outcome {
         previous,
-        changed: may_have_changed(&result),
-        result,
+        answers: Ok(answers),
     }
-}
-
-/// Every monitor is tried, so that one failure does not leave the others with
-/// the cancelled wallpaper. The first error is reported.
-fn send_all(client: &Client, restore: &[Settings]) -> Outcome {
-    let mut outcome = Outcome {
-        previous: None,
-        changed: false,
-        result: Ok(()),
-    };
-    for settings in restore {
-        // Without a theme: the previews did not replace it.
-        let result = display(client, settings, false);
-        outcome.changed |= may_have_changed(&result);
-        outcome.result = outcome.result.and(result);
-    }
-    outcome
 }
 
 /// wallr refuses most requests before touching a monitor. A render failure and
@@ -120,16 +105,18 @@ fn may_have_changed(result: &Result<()>) -> bool {
     }
 }
 
-fn display(client: &Client, settings: &Settings, theme: bool) -> Result<()> {
-    let Some(wallpaper) = settings.wallpaper.as_deref() else {
+fn display(client: &Client, request: &Request) -> Result<()> {
+    let choice = &request.choice;
+    let Some(wallpaper) = choice.wallpaper.as_deref() else {
         return Ok(());
     };
-    let fps = settings.video_fps();
-    let to = |monitor| client.preview(wallpaper, monitor, settings.scaling, fps, !theme);
-    match &settings.target {
-        Target::AllMonitors => to(None),
-        Target::Monitors(names) => names.iter().try_for_each(|name| to(Some(name.as_str()))),
-    }
+    client.preview(
+        wallpaper,
+        request.monitor.as_deref(),
+        choice.scaling,
+        choice.video_fps(),
+        !request.theme,
+    )
 }
 
 /// Only `status` decides whether the daemon is reachable. The other commands
@@ -172,7 +159,7 @@ mod tests {
 
     use super::client::fake::FakeDaemon;
     use super::*;
-    use crate::state::Playback;
+    use crate::state::{Choice, Playback};
 
     fn answers(version: &'static str) -> impl Fn(&str) -> Option<String> {
         move |request| {
@@ -234,21 +221,25 @@ mod tests {
         }
     }
 
-    fn chosen(path: &str) -> Settings {
-        Settings {
+    fn chosen(monitor: Option<&str>, path: &str) -> Request {
+        let choice = Choice {
             wallpaper: Some(PathBuf::from(path)),
             fps: Some(30),
-            ..Settings::default()
-        }
+            ..Choice::default()
+        };
+        Request::new(monitor, &choice)
+    }
+
+    fn answers_of(outcome: Outcome) -> Vec<Answer> {
+        outcome.answers.unwrap()
     }
 
     #[test]
     fn the_previous_wallpapers_are_read_before_the_preview_is_sent() {
         let (daemon, requests) = recording(accepting);
 
-        let previewed = send(&daemon.client(), &chosen("/walls/a.mp4"), true, false);
+        let previewed = send_with(&daemon.client(), &[chosen(None, "/walls/a.mp4")], true);
 
-        assert!(previewed.result.is_ok());
         assert_eq!(
             previewed.previous,
             Some(vec![(
@@ -256,6 +247,7 @@ mod tests {
                 PathBuf::from("/walls/before.jpg")
             )])
         );
+        assert!(answers_of(previewed)[0].result.is_ok());
         assert_eq!(
             *requests.lock().unwrap(),
             [
@@ -269,7 +261,7 @@ mod tests {
     fn an_image_is_sent_without_a_frame_rate() {
         let (daemon, requests) = recording(accepting);
 
-        send(&daemon.client(), &chosen("/walls/a.jpg"), false, false);
+        send_with(&daemon.client(), &[chosen(None, "/walls/a.jpg")], false);
 
         let requests = requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
@@ -279,12 +271,15 @@ mod tests {
     #[test]
     fn each_targeted_monitor_gets_the_preview() {
         let (daemon, requests) = recording(accepting);
-        let settings = Settings {
-            target: Target::Monitors(["DP-1".to_owned(), "DP-2".to_owned()].into()),
-            ..chosen("/walls/a.jpg")
-        };
 
-        send(&daemon.client(), &settings, false, false);
+        send_with(
+            &daemon.client(),
+            &[
+                chosen(Some("DP-1"), "/walls/a.jpg"),
+                chosen(Some("DP-2"), "/walls/b.jpg"),
+            ],
+            false,
+        );
 
         let requests = requests.lock().unwrap();
         assert!(requests[0].contains(r#""monitor":"DP-1""#));
@@ -296,24 +291,28 @@ mod tests {
         let (daemon, requests) =
             recording(|_| r#"{"success":false,"message":"failed to read history"}"#.to_owned());
 
-        let previewed = send(&daemon.client(), &chosen("/walls/a.jpg"), true, false);
+        let previewed = send_with(&daemon.client(), &[chosen(None, "/walls/a.jpg")], true);
 
-        assert!(previewed.result.is_err());
+        assert!(previewed.answers.is_err());
         assert_eq!(previewed.previous, None);
         assert_eq!(requests.lock().unwrap().len(), 1);
     }
 
     #[test]
-    fn applying_generates_the_theme() {
+    fn a_request_with_a_theme_asks_wallr_to_generate_it() {
         let (daemon, requests) = recording(accepting);
+        let request = Request {
+            theme: true,
+            ..chosen(None, "/walls/a.jpg")
+        };
 
-        send(&daemon.client(), &chosen("/walls/a.jpg"), false, true);
+        send_with(&daemon.client(), &[request], false);
 
         assert!(requests.lock().unwrap()[0].contains(r#""no_theme":false"#));
     }
 
     #[test]
-    fn a_failed_restore_still_tries_the_other_monitors() {
+    fn a_failed_request_still_tries_the_other_monitors() {
         let (daemon, requests) = recording(|request| {
             if request.contains("DP-1") {
                 r#"{"success":false,"message":"file not found"}"#.to_owned()
@@ -321,26 +320,20 @@ mod tests {
                 r#"{"success":true,"message":null}"#.to_owned()
             }
         });
-        let on = |monitor: &str| Settings {
-            target: Target::Monitors([monitor.to_owned()].into()),
-            ..chosen("/walls/a.jpg")
-        };
 
-        let outcome = send_all(&daemon.client(), &[on("DP-1"), on("DP-2")]);
+        let answers = answers_of(send_with(
+            &daemon.client(),
+            &[
+                chosen(Some("DP-1"), "/walls/a.jpg"),
+                chosen(Some("DP-2"), "/walls/a.jpg"),
+            ],
+            false,
+        ));
 
-        assert!(outcome.result.is_err());
-        assert!(outcome.changed);
+        assert!(answers[0].result.is_err());
+        assert!(!answers[0].changed);
+        assert!(answers[1].changed);
         assert_eq!(requests.lock().unwrap().len(), 2);
-    }
-
-    #[test]
-    fn a_refused_preview_changes_nothing() {
-        let (daemon, _) =
-            recording(|_| r#"{"success":false,"message":"daemon is paused"}"#.to_owned());
-
-        let outcome = send(&daemon.client(), &chosen("/walls/a.jpg"), false, false);
-
-        assert!(!outcome.changed);
     }
 
     #[test]

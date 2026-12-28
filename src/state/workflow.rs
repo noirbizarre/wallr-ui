@@ -8,7 +8,7 @@
 //! wallpaper, so the applied settings must be read before the first preview and
 //! sent again to undo it. See `docs/wallr-gaps.md`.
 
-use super::settings::Settings;
+use super::settings::{Choice, Settings};
 
 /// The settings at each stage.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -60,6 +60,12 @@ impl Workflow {
         self.applied = Some(sent);
     }
 
+    /// Record that wallr accepted one request of an apply, so that a partial
+    /// failure sends only the rest again.
+    pub(crate) fn confirm_applied_on(&mut self, monitor: Option<&str>, choice: Choice) {
+        self.applied.get_or_insert_default().record(monitor, choice);
+    }
+
     /// Record that `written` reached the configuration file.
     pub(crate) fn confirm_saved(&mut self, written: Settings) {
         self.persisted = Some(written);
@@ -94,13 +100,16 @@ mod tests {
 
     fn wallpaper(name: &str) -> Settings {
         Settings {
-            wallpaper: Some(PathBuf::from(name)),
+            all: Choice {
+                wallpaper: Some(PathBuf::from(name)),
+                ..Choice::default()
+            },
             ..Settings::default()
         }
     }
 
     fn choose(workflow: &mut Workflow, name: &str) {
-        workflow.edit(|draft| draft.wallpaper = Some(PathBuf::from(name)));
+        workflow.edit(|draft| draft.all.wallpaper = Some(PathBuf::from(name)));
     }
 
     #[test]
@@ -115,7 +124,7 @@ mod tests {
     fn an_edit_is_neither_applied_nor_saved() {
         let mut workflow = Workflow::default();
 
-        workflow.edit(|draft| draft.scaling = ScalingMode::Fit);
+        workflow.edit(|draft| draft.all.scaling = ScalingMode::Fit);
 
         assert_eq!(workflow.applied(), None);
         assert_eq!(workflow.persisted(), None);

@@ -1,13 +1,14 @@
 //! The wallpaper preview view: the selected wallpaper, the settings to try on
 //! the monitors, and what the preview replaced.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::{glib, gtk};
 
+use super::monitors;
 use super::store::Store;
 use super::thumbnails;
 use crate::state::{Action, AppState, Connection, Format, ScalingMode};
@@ -15,7 +16,7 @@ use crate::state::{Action, AppState, Connection, Format, ScalingMode};
 /// Large enough for the whole window.
 const SIZE: u32 = 1600;
 
-pub(crate) fn build(store: &Store) -> gtk::Stack {
+pub(crate) fn build(store: &Store) -> gtk::ScrolledWindow {
     let empty = adw::StatusPage::builder()
         .icon_name("image-x-generic-symbolic")
         .title("No wallpaper selected")
@@ -44,14 +45,10 @@ pub(crate) fn build(store: &Store) -> gtk::Stack {
     selected.append(&name);
     selected.append(&controls(store));
 
-    let scrolled = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&selected)
-        .build();
-
     let pages = gtk::Stack::new();
     pages.add_named(&empty, Some("empty"));
-    pages.add_named(&scrolled, Some("selected"));
+    pages.add_named(&selected, Some("selected"));
+    pages.set_vexpand(true);
 
     let showing: Rc<RefCell<Option<PathBuf>>> = Rc::default();
     store.subscribe(glib::clone!(
@@ -64,7 +61,7 @@ pub(crate) fn build(store: &Store) -> gtk::Stack {
         #[weak]
         name,
         move |state| {
-            let wallpaper = state.workflow.draft().wallpaper.clone();
+            let wallpaper = state.choice().wallpaper.clone();
             if *showing.borrow() == wallpaper {
                 return;
             }
@@ -99,11 +96,23 @@ pub(crate) fn build(store: &Store) -> gtk::Stack {
             });
         }
     ));
-    pages
+
+    // Above both pages: a monitor without a wallpaper must not hide the way to
+    // select another one.
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&monitors::build(store));
+    content.append(&pages);
+    gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&content)
+        .build()
 }
 
 /// The settings to try, and where the preview stands.
 fn controls(store: &Store) -> gtk::Box {
+    // Set while the controls show another choice, which is not an edit: it
+    // would copy one monitor's settings to every targeted one.
+    let syncing = Rc::new(Cell::new(false));
     let labels = ScalingMode::ALL.map(ScalingMode::label);
     let scaling = adw::ComboRow::builder()
         .title("Scaling")
@@ -112,9 +121,13 @@ fn controls(store: &Store) -> gtk::Box {
     scaling.connect_selected_notify(glib::clone!(
         #[strong]
         store,
+        #[strong]
+        syncing,
         move |row| {
-            if let Some(&mode) = ScalingMode::ALL.get(row.selected() as usize) {
-                store.update(|state| state.workflow.edit(|draft| draft.scaling = mode));
+            if !syncing.get()
+                && let Some(&mode) = ScalingMode::ALL.get(row.selected() as usize)
+            {
+                store.update(|state| state.edit(|choice| choice.scaling = mode));
             }
         }
     ));
@@ -125,10 +138,15 @@ fn controls(store: &Store) -> gtk::Box {
     fps.connect_value_notify(glib::clone!(
         #[strong]
         store,
+        #[strong]
+        syncing,
         move |row| {
+            if syncing.get() {
+                return;
+            }
             let value = row.value() as u32;
             let limit = (value > 0).then_some(value);
-            store.update(|state| state.workflow.edit(|draft| draft.fps = limit));
+            store.update(|state| state.edit(|choice| choice.fps = limit));
         }
     ));
     let settings = adw::PreferencesGroup::new();
@@ -153,12 +171,14 @@ fn controls(store: &Store) -> gtk::Box {
         #[weak]
         previous,
         move |state| {
-            let draft = state.workflow.draft();
-            if let Some(position) = ScalingMode::ALL.iter().position(|&m| m == draft.scaling) {
+            let choice = state.choice();
+            syncing.set(true);
+            if let Some(position) = ScalingMode::ALL.iter().position(|&m| m == choice.scaling) {
                 scaling.set_selected(position as u32);
             }
-            fps.set_value(draft.fps.unwrap_or(0).into());
-            let video = draft.wallpaper.as_deref().and_then(Format::of);
+            fps.set_value(choice.fps.unwrap_or(0).into());
+            syncing.set(false);
+            let video = choice.wallpaper.as_deref().and_then(Format::of);
             fps.set_visible(video.is_some_and(Format::is_video));
             status.set_text(describe(state));
             let before = describe_previous(state);
@@ -176,7 +196,6 @@ fn controls(store: &Store) -> gtk::Box {
 
 fn describe(state: &AppState) -> &'static str {
     let preview = &state.preview;
-    let draft = state.workflow.draft();
     match preview.running() {
         Some(Action::Preview) => "Sending to the monitors…",
         Some(Action::Apply) => "Applying…",
@@ -189,7 +208,7 @@ fn describe(state: &AppState) -> &'static str {
             Some((Action::Preview, _)) => "Not applied. The preview failed.",
             Some((Action::Apply, _)) => "Not applied. Apply failed.",
             Some((Action::Cancel, _)) => "Not applied. Cancel failed.",
-            None if preview.shows(draft) => "Previewed on the monitors. Not applied.",
+            None if state.previews_draft() => "Previewed on the monitors. Not applied.",
             None => "Not applied.",
         },
     }
@@ -224,11 +243,18 @@ mod tests {
     use crate::testing::{Desktop, find, label, until};
 
     fn choose(store: &Store, wallpaper: PathBuf) {
-        store.update(|state| {
-            state
-                .workflow
-                .edit(|draft| draft.wallpaper = Some(wallpaper));
-        });
+        store.update(|state| state.edit(|choice| choice.wallpaper = Some(wallpaper.clone())));
+    }
+
+    /// The name of the page on screen.
+    fn page(view: &gtk::ScrolledWindow) -> String {
+        find(view, |stack: &gtk::Stack| {
+            stack.child_by_name("selected").is_some()
+        })
+        .unwrap()
+        .visible_child_name()
+        .unwrap()
+        .into()
     }
 
     #[test]
@@ -238,11 +264,11 @@ mod tests {
         let store = Store::default();
         let view = build(&store);
         let _window = desktop.show(&view);
-        assert_eq!(view.visible_child_name().as_deref(), Some("empty"));
+        assert_eq!(page(&view), "empty");
 
         choose(&store, image);
 
-        assert_eq!(view.visible_child_name().as_deref(), Some("selected"));
+        assert_eq!(page(&view), "selected");
         assert!(label(&view, "lake.png").is_some());
         until("the image is loaded", || {
             find(&view, |picture: &gtk::Picture| {
@@ -266,9 +292,9 @@ mod tests {
 
         assert!(fps.get_visible());
         fps.set_value(30.0);
-        assert_eq!(store.read(|state| state.workflow.draft().fps), Some(30));
+        assert_eq!(store.read(|state| state.choice().fps), Some(30));
         fps.set_value(0.0);
-        assert_eq!(store.read(|state| state.workflow.draft().fps), None);
+        assert_eq!(store.read(|state| state.choice().fps), None);
 
         choose(&store, image);
 
@@ -284,10 +310,7 @@ mod tests {
 
         scaling.set_selected(1);
 
-        assert_eq!(
-            store.read(|state| state.workflow.draft().scaling),
-            ScalingMode::Fit
-        );
+        assert_eq!(store.read(|state| state.choice().scaling), ScalingMode::Fit);
     }
 
     fn edited() -> AppState {
@@ -298,32 +321,38 @@ mod tests {
             version: None,
             monitors: None,
         });
-        state
-            .workflow
-            .edit(|draft| draft.wallpaper = Some("/walls/a.png".into()));
+        state.edit(|choice| choice.wallpaper = Some("/walls/a.png".into()));
         state
     }
 
     fn failed(begin: impl FnOnce(&mut AppState)) -> AppState {
         let mut state = edited();
         begin(&mut state);
-        state.preview.failed(Problem {
-            reason: "refused".into(),
-            help: "retry".into(),
-        });
+        for request in state.preview.requests().to_vec() {
+            let problem = Problem {
+                reason: "refused".into(),
+                help: "retry".into(),
+            };
+            state.answered(&request, false, Some(problem));
+        }
+        state.finish();
         state
     }
 
     fn previewing() -> AppState {
         let mut state = edited();
-        let draft = state.workflow.draft().clone();
-        state.preview.begin(draft);
+        send(&mut state);
         state
+    }
+
+    fn send(state: &mut AppState) {
+        let requests = state.next_preview().unwrap();
+        state.preview.begin(Action::Preview, requests);
     }
 
     fn previewed() -> AppState {
         let mut state = previewing();
-        state.preview.succeeded();
+        state.finish();
         state
     }
 
@@ -339,13 +368,7 @@ mod tests {
     #[case::applying(applying(), "Applying…")]
     #[case::previewed(previewed(), "Previewed on the monitors. Not applied.")]
     #[case::not_sent_yet(edited(), "Not applied.")]
-    #[case::refused_preview(
-        failed(|state| {
-            let draft = state.workflow.draft().clone();
-            state.preview.begin(draft);
-        }),
-        "Not applied. The preview failed."
-    )]
+    #[case::refused_preview(failed(send), "Not applied. The preview failed.")]
     #[case::refused_apply(
         failed(|state| {
             state.begin_apply();
@@ -354,6 +377,26 @@ mod tests {
     )]
     fn the_status_says_where_the_preview_stands(#[case] state: AppState, #[case] expected: &str) {
         assert_eq!(describe(&state), expected);
+    }
+
+    #[test]
+    fn showing_another_monitors_choice_edits_nothing() {
+        let _desktop = Desktop::start();
+        let store = Store::default();
+        let _view = build(&store);
+        store.update(|state| {
+            state.select_monitor("DP-1", true);
+            state.edit(|choice| choice.scaling = ScalingMode::Fit);
+        });
+        let draft = store.read(|state| state.workflow.draft().clone());
+
+        store.update(|state| {
+            state.select_monitor("DP-2", true);
+            state.select_monitor("DP-1", false);
+        });
+        store.update(|state| state.select_monitor("DP-2", false));
+
+        assert_eq!(store.read(|state| state.workflow.draft().clone()), draft);
     }
 
     #[test]

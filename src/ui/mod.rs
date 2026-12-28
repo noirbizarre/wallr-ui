@@ -6,6 +6,7 @@
 mod actions;
 mod connection;
 mod library;
+mod monitors;
 mod preview;
 mod previewer;
 mod scanner;

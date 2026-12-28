@@ -12,7 +12,7 @@ use adw::{gio, glib, gtk};
 use super::scanner::Scanner;
 use super::store::Store;
 use super::thumbnails::Thumbnails;
-use crate::state::{AppState, Filter, Library, Page, Wallpaper};
+use crate::state::{AppState, Filter, Library, Page, Target, Wallpaper};
 
 const TILE_WIDTH: i32 = 200;
 const TILE_HEIGHT: i32 = 125;
@@ -94,6 +94,7 @@ pub(super) fn build(
 
     let view = gtk::Box::new(gtk::Orientation::Vertical, 0);
     view.append(&toolbar(store, scanner));
+    view.append(&targeted(store));
     view.append(&problem);
     view.append(&pages);
 
@@ -150,9 +151,7 @@ fn select(store: &Store, item: Option<glib::Object>) {
     // not discard the user's choice.
     if let Some(wallpaper) = item.as_ref().and_then(wallpaper) {
         store.update(|state| {
-            state
-                .workflow
-                .edit(|draft| draft.wallpaper = Some(wallpaper.path));
+            state.edit(|choice| choice.wallpaper = Some(wallpaper.path.clone()));
         });
     }
 }
@@ -160,7 +159,7 @@ fn select(store: &Store, item: Option<glib::Object>) {
 /// Highlight the draft's wallpaper, which a new or filtered list may have
 /// moved.
 fn show_selection(selection: &gtk::SingleSelection, state: &AppState) {
-    let chosen = state.workflow.draft().wallpaper.as_ref();
+    let chosen = state.choice().wallpaper.as_ref();
     let is_chosen = |item: Option<glib::Object>| {
         item.as_ref()
             .and_then(wallpaper)
@@ -241,6 +240,30 @@ fn show_problem(banner: &adw::Banner, library: &Library) {
     };
     banner.set_title(text.as_deref().unwrap_or_default());
     banner.set_revealed(text.is_some());
+}
+
+/// Which monitors a click changes, when not all of them.
+fn targeted(store: &Store) -> gtk::Label {
+    let label = gtk::Label::builder()
+        .css_classes(["dim-label"])
+        .wrap(true)
+        .build();
+    store.subscribe(glib::clone!(
+        #[weak]
+        label,
+        move |state| {
+            let text = match &state.target {
+                Target::AllMonitors => None,
+                Target::Monitors(names) => {
+                    let names: Vec<_> = names.iter().map(String::as_str).collect();
+                    Some(format!("Choosing for {}", names.join(", ")))
+                }
+            };
+            label.set_visible(text.is_some());
+            label.set_text(&text.unwrap_or_default());
+        }
+    ));
+    label
 }
 
 /// Search, favourites, folders and refresh.
@@ -661,8 +684,7 @@ mod tests {
         }
 
         fn chosen(&self) -> Option<PathBuf> {
-            self.store
-                .read(|state| state.workflow.draft().wallpaper.clone())
+            self.store.read(|state| state.choice().wallpaper.clone())
         }
 
         fn selection(&self) -> gtk::SingleSelection {
@@ -776,9 +798,7 @@ mod tests {
         let city = desktop.home().join("Pictures/city.png");
 
         view.store.update(|state| {
-            state
-                .workflow
-                .edit(|draft| draft.wallpaper = Some(city.clone()));
+            state.edit(|choice| choice.wallpaper = Some(city.clone()));
         });
         let selected = view.selection().selected_item();
         assert_eq!(
@@ -787,8 +807,19 @@ mod tests {
         );
 
         view.store
-            .update(|state| state.workflow.edit(|draft| draft.wallpaper = None));
+            .update(|state| state.edit(|choice| choice.wallpaper = None));
         assert_eq!(view.selection().selected(), gtk::INVALID_LIST_POSITION);
+    }
+
+    #[test]
+    fn the_view_names_the_monitors_a_click_changes() {
+        let desktop = Desktop::start();
+        let view = View::start(&desktop);
+
+        view.store
+            .update(|state| state.select_monitor("DP-2", true));
+
+        assert!(label(&view.root, "Choosing for DP-2").is_some());
     }
 
     #[test]
