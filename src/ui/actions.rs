@@ -1,15 +1,16 @@
-//! The Apply and Cancel actions, in a bar below every view: selecting a
+//! The Save, Apply and Cancel actions, in a bar below every view: selecting a
 //! wallpaper in any of them changes the monitors.
 
 use adw::prelude::*;
-use adw::{glib, gtk};
+use adw::{gio, glib, gtk};
 
 use super::previewer::transmit;
+use super::problem;
 use super::store::Store;
-use crate::state::{AppState, Cancellation, Connection};
-use crate::wallr;
+use crate::state::{AppState, Cancellation, Connection, Problem};
+use crate::{config, wallr};
 
-/// Shown while the draft differs from what was last applied.
+/// Shown while the draft differs from what was last applied or saved.
 pub(super) fn bar(store: &Store) -> gtk::ActionBar {
     let status = gtk::Label::builder()
         .wrap(true)
@@ -32,11 +33,20 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
         move |_| self::apply(&store)
     ));
 
+    let save = gtk::Button::with_label("Save");
+    save.set_tooltip_text(Some("Write to wallr's configuration file"));
+    save.connect_clicked(glib::clone!(
+        #[strong]
+        store,
+        move |_| self::save(&store)
+    ));
+
     let bar = gtk::ActionBar::new();
     bar.pack_start(&status);
     // Packed from the end, so Apply is the last button.
     bar.pack_end(&apply);
     bar.pack_end(&cancel);
+    bar.pack_end(&save);
 
     store.subscribe(glib::clone!(
         #[weak]
@@ -47,20 +57,56 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
         cancel,
         #[weak]
         apply,
+        #[weak]
+        save,
         move |state| {
-            bar.set_revealed(state.workflow.has_unapplied_changes());
+            let unapplied = state.workflow.has_unapplied_changes();
+            bar.set_revealed(unapplied || state.has_unsaved_wallpaper());
+            save.set_sensitive(state.can_save());
             apply.set_sensitive(state.can_apply());
             cancel.set_sensitive(state.can_cancel());
             let unknown = state.connection == Connection::Reachable
                 && state.cancellation() == Cancellation::Unknown;
-            status.set_label(if unknown {
+            status.set_label(if !unapplied {
+                "Applied, not saved"
+            } else if unknown {
                 "Unapplied changes. Cancel is not possible: the previous wallpapers are not known."
+            } else if !state.has_unsaved_wallpaper() {
+                "Saved, not applied"
             } else {
                 "Unapplied changes"
             });
         }
     ));
     bar
+}
+
+/// Write the draft to wallr's configuration file.
+pub(super) fn save(store: &Store) {
+    let mut written = None;
+    store.update(|state| written = state.begin_save());
+    let Some(settings) = written else {
+        return;
+    };
+    // Keeps the application running until the file is written, even if the
+    // window is closed right after the click.
+    let hold = gio::Application::default().map(|app| app.hold());
+    let store = store.clone();
+    glib::spawn_future_local(async move {
+        let request = settings.clone();
+        let saved =
+            gio::spawn_blocking(move || config::save(&request, &|name| std::env::var_os(name)))
+                .await;
+        store.update(|state| match saved {
+            Ok(Ok(())) => state.save_succeeded(settings),
+            Ok(Err(error)) => state.save_failed(problem(&error)),
+            Err(_) => state.save_failed(Problem {
+                reason: "Saving crashed".into(),
+                help: "Retry, and report the problem if it happens again.".into(),
+            }),
+        });
+        drop(hold);
+    });
 }
 
 pub(super) fn apply(store: &Store) {
@@ -144,17 +190,79 @@ mod tests {
     }
 
     #[test]
-    fn apply_sends_the_draft_with_its_theme_and_hides_the_bar() {
+    fn apply_sends_the_draft_with_its_theme_and_leaves_it_to_save() {
         let desktop = Desktop::start();
         let daemon = desktop.wallr();
         let (_store, bar) = chosen();
 
         button(&bar, "Apply").emit_clicked();
 
-        until("the change is applied", || !bar.is_revealed());
+        until("the change is applied", || {
+            label(&bar, "Applied, not saved").is_some()
+        });
+        assert!(bar.is_revealed());
+        assert!(!button(&bar, "Apply").is_sensitive());
+        // Apply alone writes nothing.
+        assert!(!config(&desktop).exists());
         let previews = daemon.previews();
         assert_eq!(previews.len(), 1);
         assert!(previews[0].contains(r#""no_theme":false"#));
+    }
+
+    /// Where the desktop of a test keeps wallr's configuration.
+    fn config(desktop: &Desktop) -> std::path::PathBuf {
+        desktop.home().join("config/wallr/config.yaml")
+    }
+
+    fn saved(store: &Store) -> u32 {
+        store.read(|state| state.save.count)
+    }
+
+    #[test]
+    fn save_writes_the_choice_without_sending_it_to_the_monitors() {
+        let desktop = Desktop::start();
+        let daemon = desktop.wallr();
+        let (store, bar) = chosen();
+
+        button(&bar, "Save").emit_clicked();
+
+        until("the choice is saved", || saved(&store) == 1);
+        let file = std::fs::read_to_string(config(&desktop)).unwrap();
+        assert!(file.contains("default: /walls/a.png"), "{file}");
+        assert!(daemon.previews().is_empty());
+        assert!(label(&bar, "Saved, not applied").is_some());
+        assert!(!button(&bar, "Save").is_sensitive());
+    }
+
+    #[test]
+    fn the_bar_is_hidden_once_the_choice_is_applied_and_saved() {
+        let desktop = Desktop::start();
+        let _daemon = desktop.wallr();
+        let (_store, bar) = chosen();
+        button(&bar, "Apply").emit_clicked();
+        until("the change is applied", || {
+            label(&bar, "Applied, not saved").is_some()
+        });
+
+        button(&bar, "Save").emit_clicked();
+
+        until("the bar is hidden", || !bar.is_revealed());
+    }
+
+    #[test]
+    fn a_failed_save_is_recorded_and_can_be_tried_again() {
+        let desktop = Desktop::start();
+        desktop.file("config/wallr/config.yaml", "daemon: [unclosed\n");
+        let (store, bar) = chosen();
+
+        button(&bar, "Save").emit_clicked();
+
+        until("the failure is recorded", || {
+            store.read(|state| state.save.problem.is_some())
+        });
+        assert_eq!(saved(&store), 0);
+        assert!(bar.is_revealed());
+        assert!(button(&bar, "Save").is_sensitive());
     }
 
     #[test]

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::state::{Monitor, Playback, ScalingMode, Version};
+use crate::state::{Monitor, Playback, Version};
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -29,7 +29,7 @@ pub(super) enum Command<'a> {
     },
     #[cfg_attr(
         not(test),
-        expect(dead_code, reason = "sent after saving the configuration, issue #8")
+        expect(dead_code, reason = "not sent: saving only writes the file")
     )]
     Reload,
 }
@@ -52,16 +52,6 @@ impl Command<'_> {
 pub(super) struct Response {
     pub(super) success: bool,
     pub(super) message: Option<String>,
-}
-
-pub(super) fn scaling_mode(mode: ScalingMode) -> &'static str {
-    match mode {
-        ScalingMode::Fill => "fill",
-        ScalingMode::Fit => "fit",
-        ScalingMode::Stretch => "stretch",
-        ScalingMode::Center => "center",
-        ScalingMode::Tile => "tile",
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -153,6 +143,7 @@ pub(super) fn history(message: &str) -> Result<Vec<(String, PathBuf)>> {
 
 #[cfg(test)]
 mod tests {
+    use crate::state::ScalingMode;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -225,7 +216,7 @@ mod tests {
         let command = Command::Preview {
             path: "/walls/a.jpg",
             monitor: Some("DP-1"),
-            scaling_mode: scaling_mode(ScalingMode::Fit),
+            scaling_mode: ScalingMode::Fit.wallr_name(),
             fps: Some(30),
             duration_ms: 300,
             no_theme: true,

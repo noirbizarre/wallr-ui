@@ -121,3 +121,30 @@ On a configuration screen, the user's edits are previewed on the monitors.
     which has no wallpaper folder setting.
 - Workaround: wallr-ui reads the folders itself and saves them with the favourites in `wallr-ui/library.json`.
 - Capability to contribute: not decided.
+
+## The frame rate limit cannot be saved for one wallpaper
+
+- Effect on the user: the limit they save with one video applies to every video once wallr reloads its configuration.
+  After a restart, a monitor keeps the limit that wallr recorded for it
+  ([next entry](#the-recorded-wallpaper-takes-precedence-over-the-saved-one)).
+- Source: the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md) has `daemon.max_fps` only.
+- Workaround: wallr-ui saves the limit to `daemon.max_fps` when the wallpaper is a video and the limit is above 0.
+- Capability to contribute: a frame rate limit for each wallpaper in the configuration file.
+
+## The recorded wallpaper takes precedence over the saved one
+
+- Effect on the user: if they save a choice without applying it, wallr can display another wallpaper after a restart,
+  because it restores the last one it recorded, and a preview is recorded. The recorded scaling mode and frame rate
+  also take precedence.
+- Source: [`restore_cached_wallpaper`](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/playback.rs).
+- Workaround: the user applies the choice as well as saving it.
+- Capability to contribute: not decided.
+
+## A monitor with its own file ignores the saved wallpaper
+
+- Effect on the user: a monitor listed in `wallpaper.monitors` with a `file` keeps it instead of the wallpaper they
+  saved.
+- Source: [`configured_wallpaper_path`](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/wayland.rs).
+- Workaround: wallr-ui leaves `wallpaper.monitors` unchanged. Wallpapers per monitor are
+  [issue #9](https://github.com/noirbizarre/wallr-ui/issues/9).
+- Capability to contribute: none. This is how wallr is configured.

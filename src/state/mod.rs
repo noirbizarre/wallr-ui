@@ -7,12 +7,14 @@
 mod daemon;
 mod library;
 mod preview;
+mod save;
 mod settings;
 mod workflow;
 
 pub(crate) use daemon::{Daemon, Monitor, Playback, Report, Version};
 pub(crate) use library::{Filter, Format, Library, Page, Problem, Wallpaper};
 pub(crate) use preview::{Action, Displayed, Preview};
+pub(crate) use save::Save;
 pub(crate) use settings::{ScalingMode, Settings, Target};
 pub(crate) use workflow::Workflow;
 
@@ -30,6 +32,7 @@ pub(crate) struct AppState {
     pub(crate) workflow: Workflow,
     pub(crate) library: Library,
     pub(crate) preview: Preview,
+    pub(crate) save: Save,
 }
 
 /// How the current draft can be cancelled.
@@ -100,6 +103,41 @@ impl AppState {
     pub(crate) fn apply_succeeded(&mut self, sent: Settings) {
         self.workflow.confirm_applied(sent.clone());
         self.preview.settle(Some(sent));
+    }
+
+    /// Whether a chosen wallpaper differs from what was last saved.
+    pub(crate) fn has_unsaved_wallpaper(&self) -> bool {
+        self.workflow.draft().wallpaper.is_some() && self.workflow.has_unsaved_changes()
+    }
+
+    /// Saving writes a file, so it needs no daemon and no Apply.
+    pub(crate) fn can_save(&self) -> bool {
+        !self.save.running
+            // `wallpaper.default` is for every monitor.
+            && self.workflow.draft().target == Target::AllMonitors
+            && self.has_unsaved_wallpaper()
+    }
+
+    /// Start saving the draft. Returns what to write.
+    pub(crate) fn begin_save(&mut self) -> Option<Settings> {
+        if !self.can_save() {
+            return None;
+        }
+        self.save.running = true;
+        self.save.problem = None;
+        Some(self.workflow.draft().clone())
+    }
+
+    /// Record that `written` reached the configuration file.
+    pub(crate) fn save_succeeded(&mut self, written: Settings) {
+        self.workflow.confirm_saved(written);
+        self.save.running = false;
+        self.save.count += 1;
+    }
+
+    pub(crate) fn save_failed(&mut self, problem: Problem) {
+        self.save.running = false;
+        self.save.problem = Some(problem);
     }
 
     /// What cancelling would take.
@@ -318,6 +356,67 @@ mod tests {
         assert!(!state.can_apply());
         assert!(!state.can_cancel());
         assert_eq!(state.next_preview(), None);
+    }
+
+    #[test]
+    fn saving_needs_no_daemon_and_does_not_apply() {
+        let mut state = AppState::default();
+        choose(&mut state, "a.png");
+
+        let written = state.begin_save().unwrap();
+        assert!(!state.can_save());
+        state.save_succeeded(written.clone());
+
+        assert_eq!(state.workflow.persisted(), Some(&written));
+        assert_eq!(state.workflow.applied(), None);
+        assert_eq!(state.save.count, 1);
+        assert!(!state.can_save());
+    }
+
+    #[test]
+    fn preview_and_apply_leave_the_settings_unsaved() {
+        let mut state = previewed("a.png");
+        let sent = state.begin_apply().unwrap();
+        state.apply_succeeded(sent);
+
+        assert_eq!(state.workflow.persisted(), None);
+        assert!(state.can_save());
+    }
+
+    #[test]
+    fn a_choice_for_some_monitors_is_not_saved_as_the_default() {
+        let mut state = AppState::default();
+        choose(&mut state, "a.png");
+        state
+            .workflow
+            .edit(|draft| draft.target = Target::Monitors(["DP-1".into()].into()));
+
+        assert_eq!(state.begin_save(), None);
+    }
+
+    #[test]
+    fn a_failed_save_can_be_retried() {
+        let mut state = AppState::default();
+        choose(&mut state, "a.png");
+        state.begin_save().unwrap();
+
+        state.save_failed(problem());
+
+        assert_eq!(state.save.problem, Some(problem()));
+        assert_eq!(state.workflow.persisted(), None);
+        assert!(state.can_save());
+    }
+
+    #[test]
+    fn an_edit_made_during_a_save_stays_unsaved() {
+        let mut state = AppState::default();
+        choose(&mut state, "a.png");
+        let written = state.begin_save().unwrap();
+        choose(&mut state, "b.png");
+
+        state.save_succeeded(written);
+
+        assert!(state.can_save());
     }
 
     #[test]

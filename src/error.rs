@@ -47,7 +47,7 @@ pub(crate) enum Error {
     #[error("cannot read the wallr configuration `{path}`")]
     #[diagnostic(
         code(wallr_ui::config::invalid),
-        help("Fix the file, or run `wallr config validate` to find the problem.")
+        help("Fix the YAML in the file, then retry.")
     )]
     InvalidConfig {
         /// The configuration file.
@@ -56,6 +56,56 @@ pub(crate) enum Error {
         #[source]
         source: noyalib::Error,
     },
+
+    /// The configuration file is valid, but its layout cannot be changed
+    /// without rewriting what the user wrote.
+    #[error("cannot change the wallr configuration `{path}` without rewriting it")]
+    #[diagnostic(
+        code(wallr_ui::config::not_editable),
+        help("Write the `wallpaper` and `daemon` sections as indented keys, then retry.")
+    )]
+    ConfigNotEditable {
+        /// The configuration file.
+        path: String,
+        /// Why.
+        #[source]
+        source: noyalib::Error,
+    },
+
+    /// The configuration file could not be written.
+    #[error("cannot save the wallr configuration `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::config::not_saved),
+        help("Check that you can write to this file and that the disk is not full.")
+    )]
+    ConfigNotSaved {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// A wallpaper path that wallr would not read back as written.
+    #[error("the wallpaper path `{path}` cannot be written to wallr's configuration")]
+    #[diagnostic(
+        code(wallr_ui::config::unsavable_wallpaper),
+        help("Rename the file or its folder, without `$` and as valid UTF-8.")
+    )]
+    UnsavableWallpaper {
+        /// The path.
+        path: String,
+    },
+
+    /// There is nowhere to find wallr's configuration.
+    #[error(
+        "neither WALLR_CONFIG, XDG_CONFIG_HOME nor HOME is set, so there is no file to save to"
+    )]
+    #[diagnostic(
+        code(wallr_ui::config::no_path),
+        help("Start wallr-ui from your desktop session, or set HOME.")
+    )]
+    NoConfigPath,
 
     /// The configured socket path refers to a variable that is not set.
     #[error("the wallr socket path uses ${name}, which is not set")]

@@ -17,7 +17,7 @@
 
 A GTK4 and libadwaita user interface for [wallr](https://github.com/programmersd21/wallr),
 an animated wallpaper engine for Wayland. It is in early development: you can browse your wallpapers,
-preview them on your monitors, then apply or cancel the preview. You cannot save to wallr's configuration yet.
+preview them on your monitors, apply or cancel the preview, and save your choice to wallr's configuration.
 
 ## Installation
 
@@ -57,7 +57,7 @@ Hidden files and links to folders are skipped.
 - Use the Refresh button after adding or changing files.
 
 Folders and favourites are saved in `$XDG_CONFIG_HOME/wallr-ui/library.json`, or `~/.config/wallr-ui/library.json`.
-wallr's configuration file is not changed.
+Folders and favourites do not change wallr's configuration file.
 
 Videos show an icon instead of a thumbnail ([#15](https://github.com/noirbizarre/wallr-ui/issues/15)), and image
 thumbnails are created again each time wallr-ui starts
@@ -76,7 +76,8 @@ wallr records each preview like a permanent change
 
 ## Apply and Cancel
 
-While your choice differs from what you last applied, a bar at the bottom of every view offers Apply and Cancel.
+While your choice differs from what you last applied or saved, a bar at the bottom of every view offers Save, Apply
+and Cancel.
 
 - Apply keeps what you chose and generates its theme. wallr has no apply command, so wallr-ui sends the wallpaper
   again, which runs your hooks and reload commands a second time and restarts a video. wallr's configuration file is
@@ -93,6 +94,27 @@ If a preview, Apply or Cancel fails, a banner gives the reason and a Retry butto
 wallr daemon is not available, you can keep editing, and the preview is sent when the daemon is back.
 
 Closing wallr-ui leaves an unapplied preview on your monitors.
+
+## Save
+
+Save writes your choice to wallr's configuration file: `WALLR_CONFIG`, else `$XDG_CONFIG_HOME/wallr/config.yaml`,
+else `~/.config/wallr/config.yaml`. Preview and Apply do not write it. Save works without the daemon and before Apply,
+and it does not reload wallr.
+
+| Your choice | Setting |
+|---|---|
+| Wallpaper | `wallpaper.default` |
+| Scaling mode | `wallpaper.mode` |
+| Frame rate limit, for a video and above 0 | `daemon.max_fps` |
+
+Other settings and comments are kept. A "Saved" message appears once the file is written. If saving fails, a banner
+gives the reason and a Retry button, and the file is left as it was. Save refuses a wallpaper path containing `$NAME`
+or `${`, because wallr expands these as variables.
+
+A saved setting may not be what wallr displays
+([frame rate](docs/wallr-gaps.md#the-frame-rate-limit-cannot-be-saved-for-one-wallpaper),
+[startup](docs/wallr-gaps.md#the-recorded-wallpaper-takes-precedence-over-the-saved-one),
+[per monitor](docs/wallr-gaps.md#a-monitor-with-its-own-file-ignores-the-saved-wallpaper)).
 
 ## Contributing
 
