@@ -54,6 +54,7 @@ sources = [
   ".cargo/config",
   ".cargo/config.toml",
   "build.rs",
+  "po/**",
   "src/**",
 ]
 outputs = [
@@ -178,3 +179,11 @@ run = [
 # Add your own tasks below this line and global tools between the tools markers.
 # Group related project tasks here; the template owns the sections above.
 # Git's 3-way merge preserves project additions across template merges.
+
+[tasks."l10n:update"]
+description = "Update the translations with the messages of the source"
+# `msgmerge` comes from the system's gettext package.
+run = [
+  "UPDATE_TRANSLATIONS=1 cargo nextest run --locked --test translations -E 'test(the_template)'",
+  "for po in po/*.po; do msgmerge --quiet --update --backup=none --no-fuzzy-matching \"$po\" po/wallr-ui.pot; done",
+]

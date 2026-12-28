@@ -4,6 +4,7 @@
 //! from its configuration file: they cannot be previewed or applied, only saved.
 
 use super::library::Problem;
+use crate::i18n::noop;
 
 /// One of the settings of the `effects` section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,14 +47,14 @@ impl ImageEffect {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Brightness => "Brightness",
-            Self::Contrast => "Contrast",
-            Self::Saturation => "Saturation",
-            Self::Gamma => "Gamma",
-            Self::Blur => "Blur",
-            Self::Grayscale => "Grayscale",
-            Self::Sepia => "Sepia",
-            Self::Vignette => "Vignette",
+            Self::Brightness => noop("Brightness"),
+            Self::Contrast => noop("Contrast"),
+            Self::Saturation => noop("Saturation"),
+            Self::Gamma => noop("Gamma"),
+            Self::Blur => noop("Blur"),
+            Self::Grayscale => noop("Grayscale"),
+            Self::Sepia => noop("Sepia"),
+            Self::Vignette => noop("Vignette"),
         }
     }
 

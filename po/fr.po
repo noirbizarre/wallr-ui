@@ -1,0 +1,882 @@
+# French translation of wallr-ui.
+msgid ""
+msgstr ""
+"Project-Id-Version: wallr-ui\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: src/error.rs
+msgid "failed to access `{path}`"
+msgstr "impossible d’accéder à `{path}`"
+
+#: src/error.rs
+msgid "cannot reach the wallr daemon at `{path}`"
+msgstr "impossible de joindre le démon wallr sur `{path}`"
+
+#: src/error.rs
+msgid "Start it with `wallr daemon`, then retry."
+msgstr "Lancez-le avec `wallr daemon`, puis réessayez."
+
+#: src/error.rs
+msgid "cannot reach the wallr daemon at `{path}`, and there is no `wallr` command in PATH"
+msgstr "impossible de joindre le démon wallr sur `{path}`, et aucune commande `wallr` n’est présente dans PATH"
+
+#: src/error.rs
+msgid "Install wallr, or if it is installed elsewhere, run `wallr daemon` from there."
+msgstr "Installez wallr, ou s’il est installé ailleurs, lancez `wallr daemon` depuis cet emplacement."
+
+#: src/error.rs
+msgid "cannot read the preferences `{path}`"
+msgstr "impossible de lire les préférences `{path}`"
+
+#: src/error.rs
+msgid "Fix or delete the file, then restart wallr-ui. It is not changed until then."
+msgstr "Corrigez ou supprimez le fichier, puis redémarrez wallr-ui. Il n’est pas modifié d’ici là."
+
+#: src/error.rs
+msgid "cannot save the preferences `{path}`"
+msgstr "impossible d’enregistrer les préférences `{path}`"
+
+#: src/error.rs
+msgid "Check that you can write to this file and that the disk is not full."
+msgstr "Vérifiez que vous pouvez écrire dans ce fichier et que le disque n’est pas plein."
+
+#: src/error.rs
+msgid "cannot read the wallr configuration `{path}`"
+msgstr "impossible de lire la configuration de wallr `{path}`"
+
+#: src/error.rs
+msgid "Fix the YAML in the file, then retry."
+msgstr "Corrigez le YAML du fichier, puis réessayez."
+
+#: src/error.rs
+msgid "cannot change the wallr configuration `{path}` without rewriting it"
+msgstr "impossible de modifier la configuration de wallr `{path}` sans la réécrire"
+
+#: src/error.rs
+msgid "Write the `wallpaper` and `daemon` sections as indented keys, then retry."
+msgstr "Écrivez les sections `wallpaper` et `daemon` sous forme de clés indentées, puis réessayez."
+
+#: src/error.rs
+msgid "cannot save the wallr configuration `{path}`"
+msgstr "impossible d’enregistrer la configuration de wallr `{path}`"
+
+#: src/error.rs
+msgid "the wallpaper path `{path}` cannot be written to wallr's configuration"
+msgstr "le chemin du fond d’écran `{path}` ne peut pas être écrit dans la configuration de wallr"
+
+#: src/error.rs
+msgid "Rename the file or its folder, without `$` and as valid UTF-8."
+msgstr "Renommez le fichier ou son dossier, sans `$` et en UTF-8 valide."
+
+#: src/error.rs
+msgid "neither WALLR_CONFIG, XDG_CONFIG_HOME nor HOME is set, so there is no file to save to"
+msgstr "ni WALLR_CONFIG, ni XDG_CONFIG_HOME, ni HOME n’est définie, il n’y a donc aucun fichier où enregistrer"
+
+#: src/error.rs
+msgid "Start wallr-ui from your desktop session, or set HOME."
+msgstr "Lancez wallr-ui depuis votre session de bureau, ou définissez HOME."
+
+#: src/error.rs
+msgid "the wallr socket path uses ${name}, which is not set"
+msgstr "le chemin du socket de wallr utilise ${name}, qui n’est pas définie"
+
+#: src/error.rs
+msgid "Set it for wallr-ui, or change `daemon.socket` in wallr's configuration."
+msgstr "Définissez-la pour wallr-ui, ou modifiez `daemon.socket` dans la configuration de wallr."
+
+#: src/error.rs
+msgid "the wallr socket path `{path}` has a malformed `${...}` reference"
+msgstr "le chemin du socket de wallr `{path}` contient une référence `${...}` mal formée"
+
+#: src/error.rs
+msgid "Fix `daemon.socket` in wallr's configuration, or `WALLR_SOCKET`."
+msgstr "Corrigez `daemon.socket` dans la configuration de wallr, ou `WALLR_SOCKET`."
+
+#: src/error.rs
+msgid "the wallr daemon did not answer `{command}` in time"
+msgstr "le démon wallr n’a pas répondu à `{command}` à temps"
+
+#: src/error.rs
+msgid "It may be busy loading a wallpaper. Restart it if this persists."
+msgstr "Il charge peut-être un fond d’écran. Redémarrez-le si le problème persiste."
+
+#: src/error.rs
+msgid "the connection to the wallr daemon closed during `{command}`"
+msgstr "la connexion au démon wallr s’est fermée pendant `{command}`"
+
+#: src/error.rs
+msgid "Check that `wallr daemon` is still running."
+msgstr "Vérifiez que `wallr daemon` est toujours en cours d’exécution."
+
+#: src/error.rs
+msgid "cannot read the answer to `{command}`: {detail}"
+msgstr "impossible de lire la réponse à `{command}` : {detail}"
+
+#: src/error.rs
+msgid "This wallr version may word its answers differently. Report the problem."
+msgstr "Cette version de wallr formule peut-être ses réponses autrement. Signalez le problème."
+
+#: src/error.rs
+msgid "wallr rejected `{command}`: {message}"
+msgstr "wallr a refusé `{command}` : {message}"
+
+#: src/error.rs
+msgid "Correct what wallr reports, then retry."
+msgstr "Corrigez ce que wallr signale, puis réessayez."
+
+#: src/error.rs
+msgid "this wallr daemon does not support `{command}`"
+msgstr "ce démon wallr ne prend pas en charge `{command}`"
+
+#: src/error.rs
+msgid "Upgrade wallr, then restart its daemon."
+msgstr "Mettez wallr à jour, puis redémarrez son démon."
+
+#: src/error.rs
+msgid "wallr {version} is older than {minimum}, the oldest version wallr-ui supports"
+msgstr "wallr {version} est antérieure à la version {minimum}, la plus ancienne prise en charge par wallr-ui"
+
+#: src/error.rs
+msgid "the wallpaper path `{path}` is not valid UTF-8"
+msgstr "le chemin du fond d’écran `{path}` n’est pas en UTF-8 valide"
+
+#: src/error.rs
+msgid "Rename the file or its folder."
+msgstr "Renommez le fichier ou son dossier."
+
+#: src/error.rs
+msgid "cannot read the folder `{path}`"
+msgstr "impossible de lire le dossier `{path}`"
+
+#: src/error.rs
+msgid "Check that it exists and that you can read it, or remove it from the library."
+msgstr "Vérifiez qu’il existe et que vous pouvez le lire, ou retirez-le de la bibliothèque."
+
+#: src/error.rs
+msgid "cannot read the image `{path}`"
+msgstr "impossible de lire l’image `{path}`"
+
+#: src/error.rs
+msgid "Check that the file is a complete PNG, JPEG, WebP or GIF image."
+msgstr "Vérifiez que le fichier est une image PNG, JPEG, WebP ou GIF complète."
+
+#: src/error.rs
+msgid "cannot read the library settings `{path}`"
+msgstr "impossible de lire les réglages de la bibliothèque `{path}`"
+
+#: src/error.rs
+msgid "cannot save the library settings `{path}`"
+msgstr "impossible d’enregistrer les réglages de la bibliothèque `{path}`"
+
+#: src/error.rs
+msgid "neither XDG_CONFIG_HOME nor HOME is set, so wallr-ui cannot save its own files"
+msgstr "ni XDG_CONFIG_HOME ni HOME n’est définie, wallr-ui ne peut donc pas enregistrer ses propres fichiers"
+
+#: src/error.rs
+msgid "XDG_RUNTIME_DIR is not set, so the wallr socket cannot be located"
+msgstr "XDG_RUNTIME_DIR n’est pas définie, le socket de wallr est donc introuvable"
+
+#: src/error.rs
+msgid "Start wallr-ui from your desktop session, or set XDG_RUNTIME_DIR."
+msgstr "Lancez wallr-ui depuis votre session de bureau, ou définissez XDG_RUNTIME_DIR."
+
+#: src/state/effects.rs
+msgid "Brightness"
+msgstr "Luminosité"
+
+#: src/state/effects.rs
+msgid "Contrast"
+msgstr "Contraste"
+
+#: src/state/effects.rs
+msgid "Saturation"
+msgstr "Saturation"
+
+#: src/state/effects.rs
+msgid "Gamma"
+msgstr "Gamma"
+
+#: src/state/effects.rs
+msgid "Blur"
+msgstr "Flou"
+
+#: src/state/effects.rs
+msgid "Grayscale"
+msgstr "Niveaux de gris"
+
+#: src/state/effects.rs
+msgid "Sepia"
+msgstr "Sépia"
+
+#: src/state/effects.rs
+msgid "Vignette"
+msgstr "Vignettage"
+
+#: src/state/settings.rs
+msgid "Fill"
+msgstr "Remplir"
+
+#: src/state/settings.rs
+msgid "Fit"
+msgstr "Ajuster"
+
+#: src/state/settings.rs
+msgid "Stretch"
+msgstr "Étirer"
+
+#: src/state/settings.rs
+msgid "Center"
+msgstr "Centrer"
+
+#: src/state/settings.rs
+msgid "Tile"
+msgstr "Mosaïque"
+
+#: src/state/transition.rs
+msgid "Fade"
+msgstr "Fondu"
+
+#: src/state/transition.rs
+msgid "Wipe"
+msgstr "Balayage"
+
+#: src/state/transition.rs
+msgid "Slide"
+msgstr "Glissement"
+
+#: src/state/transition.rs
+msgid "Wave"
+msgstr "Vague"
+
+#: src/state/transition.rs
+msgid "Grow"
+msgstr "Agrandissement"
+
+#: src/state/transition.rs
+msgid "Outer"
+msgstr "Depuis l’extérieur"
+
+#: src/state/transition.rs
+msgid "Liquid glass"
+msgstr "Verre liquide"
+
+#: src/state/transition.rs
+msgid "Cross zoom"
+msgstr "Zoom croisé"
+
+#: src/state/transition.rs
+msgid "RGB glitch"
+msgstr "Parasites RVB"
+
+#: src/state/transition.rs
+msgid "Liquid warp"
+msgstr "Déformation liquide"
+
+#: src/state/transition.rs
+msgid "Light sweep"
+msgstr "Balayage lumineux"
+
+#: src/state/transition.rs
+msgid "Mosaic dissolve"
+msgstr "Dissolution en mosaïque"
+
+#: src/state/transition.rs
+msgid "Ripple wipe"
+msgstr "Balayage en ondulations"
+
+#: src/state/transition.rs
+msgid "Doorway"
+msgstr "Porte"
+
+#: src/state/transition.rs
+msgid "Swirl"
+msgstr "Tourbillon"
+
+#: src/state/transition.rs
+msgid "Pixelize"
+msgstr "Pixellisation"
+
+#: src/state/transition.rs
+msgid "Tracing"
+msgstr "Tracé"
+
+#: src/state/transition.rs
+msgid "Character trace"
+msgstr "Tracé de caractères"
+
+#: src/state/transition.rs
+msgid "Colony"
+msgstr "Colonie"
+
+#: src/state/transition.rs
+msgid "Angle"
+msgstr "Angle"
+
+#: src/state/transition.rs
+msgid "Origin from the left"
+msgstr "Origine depuis la gauche"
+
+#: src/state/transition.rs
+msgid "Origin from the top"
+msgstr "Origine depuis le haut"
+
+#: src/state/transition.rs
+msgid "Edge softness"
+msgstr "Douceur du bord"
+
+#: src/state/transition.rs
+msgid "Wave frequency"
+msgstr "Fréquence de la vague"
+
+#: src/state/transition.rs
+msgid "Wave amplitude"
+msgstr "Amplitude de la vague"
+
+#: src/state/transition.rs
+msgid "Intensity"
+msgstr "Intensité"
+
+#: src/state/transition.rs
+msgid "Linear"
+msgstr "Linéaire"
+
+#: src/state/transition.rs
+msgid "Ease in"
+msgstr "Accélération"
+
+#: src/state/transition.rs
+msgid "Ease out"
+msgstr "Décélération"
+
+#: src/state/transition.rs
+msgid "Ease in and out"
+msgstr "Accélération puis décélération"
+
+#: src/state/transition.rs
+msgid "Bezier"
+msgstr "Bézier"
+
+#: src/state/transition.rs
+msgid "Left"
+msgstr "Gauche"
+
+#: src/state/transition.rs
+msgid "Right"
+msgstr "Droite"
+
+#: src/state/transition.rs
+msgid "Up"
+msgstr "Haut"
+
+#: src/state/transition.rs
+msgid "Down"
+msgstr "Bas"
+
+#: src/ui/actions.rs
+msgid "Save writes one scaling mode and frame rate limit for all monitors, not one for each."
+msgstr "Enregistrer écrit un seul mode de mise à l’échelle et une seule limite d’images par seconde pour tous les écrans, et non pour chacun."
+
+#: src/ui/actions.rs
+msgid "Save does not write the transition: wallr's configuration has no setting for it."
+msgstr "Enregistrer n’écrit pas la transition : la configuration de wallr n’a pas de réglage pour elle."
+
+#: src/ui/actions.rs
+msgid "Unapplied changes"
+msgstr "Modifications non appliquées"
+
+#: src/ui/actions.rs
+msgid "Cancel"
+msgstr "Annuler"
+
+#: src/ui/actions.rs
+msgid "Apply"
+msgstr "Appliquer"
+
+#: src/ui/actions.rs
+msgid "Save"
+msgstr "Enregistrer"
+
+#: src/ui/actions.rs
+msgid "Write to wallr's configuration file"
+msgstr "Écrire dans le fichier de configuration de wallr"
+
+#: src/ui/actions.rs
+msgid "Unsaved image effects"
+msgstr "Effets d’image non enregistrés"
+
+#: src/ui/actions.rs
+msgid "Applied, not saved"
+msgstr "Appliqué, non enregistré"
+
+#: src/ui/actions.rs
+msgid "Unapplied changes. Cancel is not possible: the previous wallpapers are not known."
+msgstr "Modifications non appliquées. Annuler est impossible : les fonds d’écran précédents ne sont pas connus."
+
+#: src/ui/actions.rs
+msgid "Saved, not applied"
+msgstr "Enregistré, non appliqué"
+
+#: src/ui/actions.rs
+msgid "Saving crashed"
+msgstr "L’enregistrement a planté"
+
+#: src/ui/actions.rs
+#: src/ui/connection.rs
+#: src/ui/previewer.rs
+msgid "Retry, and report the problem if it happens again."
+msgstr "Réessayez, et signalez le problème s’il se reproduit."
+
+#: src/ui/actions.rs
+msgid "Reloading wallr crashed"
+msgstr "Le rechargement de wallr a planté"
+
+#: src/ui/connection.rs
+msgid "The connection check crashed"
+msgstr "La vérification de la connexion a planté"
+
+#: src/ui/effects.rs
+msgid "All monitors. Displayed after Save"
+msgstr "Tous les écrans. Affichés après Enregistrer"
+
+#: src/ui/effects.rs
+msgid "Image effects"
+msgstr "Effets d’image"
+
+#: src/ui/effects.rs
+msgid "Reset"
+msgstr "Réinitialiser"
+
+#: src/ui/effects.rs
+msgid "Remove all effects"
+msgstr "Retirer tous les effets"
+
+#: src/ui/effects.rs
+#: src/ui/library.rs
+msgid "{reason}. {help}"
+msgstr "{reason}. {help}"
+
+#: src/ui/effects.rs
+msgid "Reading the image effects crashed"
+msgstr "La lecture des effets d’image a planté"
+
+#: src/ui/effects.rs
+msgid "Report the problem."
+msgstr "Signalez le problème."
+
+#: src/ui/library.rs
+msgid "Looking for wallpapers…"
+msgstr "Recherche de fonds d’écran…"
+
+#: src/ui/library.rs
+msgid "No wallpaper folder"
+msgstr "Aucun dossier de fonds d’écran"
+
+#: src/ui/library.rs
+msgid "Add a folder with the Folders button."
+msgstr "Ajoutez un dossier avec le bouton Dossiers."
+
+#: src/ui/library.rs
+msgid "Cannot read the wallpaper folder"
+msgid_plural "Cannot read the wallpaper folders"
+msgstr[0] "Impossible de lire le dossier de fonds d’écran"
+msgstr[1] "Impossible de lire les dossiers de fonds d’écran"
+
+#: src/ui/library.rs
+msgid "No wallpapers found"
+msgstr "Aucun fond d’écran trouvé"
+
+#: src/ui/library.rs
+msgid "Add images or videos to your folders, then refresh."
+msgstr "Ajoutez des images ou des vidéos à vos dossiers, puis actualisez."
+
+#: src/ui/library.rs
+msgid "No matching wallpapers"
+msgstr "Aucun fond d’écran correspondant"
+
+#: src/ui/library.rs
+msgid "Change the search or show all wallpapers."
+msgstr "Modifiez la recherche ou affichez tous les fonds d’écran."
+
+#: src/ui/library.rs
+msgid "Choosing for {monitors}"
+msgstr "Choix pour {monitors}"
+
+#: src/ui/library.rs
+msgid "Search by name or folder"
+msgstr "Rechercher par nom ou dossier"
+
+#: src/ui/library.rs
+msgid "Show favourites only"
+msgstr "Afficher uniquement les favoris"
+
+#: src/ui/library.rs
+msgid "Look for new wallpapers"
+msgstr "Chercher de nouveaux fonds d’écran"
+
+#: src/ui/library.rs
+msgid "No folder"
+msgstr "Aucun dossier"
+
+#: src/ui/library.rs
+msgid "Add folder…"
+msgstr "Ajouter un dossier…"
+
+#: src/ui/library.rs
+msgid "Add a wallpaper folder"
+msgstr "Ajouter un dossier de fonds d’écran"
+
+#: src/ui/library.rs
+msgid "Folders"
+msgstr "Dossiers"
+
+#: src/ui/library.rs
+msgid "Remove from the library; the files are kept"
+msgstr "Retirer de la bibliothèque ; les fichiers sont conservés"
+
+#: src/ui/library.rs
+msgid "Remove from favourites"
+msgstr "Retirer des favoris"
+
+#: src/ui/library.rs
+msgid "Add to favourites"
+msgstr "Ajouter aux favoris"
+
+#: src/ui/mod.rs
+msgid "{error}: {cause}"
+msgstr "{error} : {cause}"
+
+#: src/ui/monitors.rs
+msgid "Monitors"
+msgstr "Écrans"
+
+#: src/ui/monitors.rs
+msgid "All monitors"
+msgstr "Tous les écrans"
+
+#: src/ui/monitors.rs
+msgid "Last recorded: {file}"
+msgstr "Dernier enregistré : {file}"
+
+#: src/ui/monitors.rs
+msgid "Not connected"
+msgstr "Non connecté"
+
+#: src/ui/monitors.rs
+msgid "Chosen: {file}"
+msgstr "Choisi : {file}"
+
+#: src/ui/preferences.rs
+msgid "Handling the preferences crashed"
+msgstr "Le traitement des préférences a planté"
+
+#: src/ui/preferences.rs
+msgid "Restart wallr-ui, and report the problem if it happens again."
+msgstr "Redémarrez wallr-ui, et signalez le problème s’il se reproduit."
+
+#: src/ui/preview.rs
+msgid "No wallpaper selected"
+msgstr "Aucun fond d’écran sélectionné"
+
+#: src/ui/preview.rs
+msgid "Choose one in the library."
+msgstr "Choisissez-en un dans la bibliothèque."
+
+#: src/ui/preview.rs
+msgid "Scaling"
+msgstr "Mise à l’échelle"
+
+#: src/ui/preview.rs
+msgid "Frame rate limit"
+msgstr "Limite d’images par seconde"
+
+#: src/ui/preview.rs
+msgid "0 keeps wallr's setting"
+msgstr "0 conserve le réglage de wallr"
+
+#: src/ui/preview.rs
+msgid "Sending to the monitors…"
+msgstr "Envoi aux écrans…"
+
+#: src/ui/preview.rs
+msgid "Applying…"
+msgstr "Application…"
+
+#: src/ui/preview.rs
+msgid "Restoring the previous wallpapers…"
+msgstr "Restauration des fonds d’écran précédents…"
+
+#: src/ui/preview.rs
+msgid "Applied."
+msgstr "Appliqué."
+
+#: src/ui/preview.rs
+msgid "Not applied. The preview waits for the wallr daemon."
+msgstr "Non appliqué. L’aperçu attend le démon wallr."
+
+#: src/ui/preview.rs
+msgid "Not applied. The preview failed."
+msgstr "Non appliqué. L’aperçu a échoué."
+
+#: src/ui/preview.rs
+msgid "Not applied. Apply failed."
+msgstr "Non appliqué. L’application a échoué."
+
+#: src/ui/preview.rs
+msgid "Not applied. Cancel failed."
+msgstr "Non appliqué. L’annulation a échoué."
+
+#: src/ui/preview.rs
+msgid "Previewed on the monitors. Not applied."
+msgstr "Affiché en aperçu sur les écrans. Non appliqué."
+
+#: src/ui/preview.rs
+msgid "Not applied. Preview is turned off in Settings."
+msgstr "Non appliqué. L’aperçu est désactivé dans les paramètres."
+
+#: src/ui/preview.rs
+msgid "Not applied."
+msgstr "Non appliqué."
+
+#: src/ui/preview.rs
+msgid "The wallpapers displayed before the preview are not known."
+msgstr "Les fonds d’écran affichés avant l’aperçu ne sont pas connus."
+
+#: src/ui/preview.rs
+msgid "{monitor}: {file}"
+msgstr "{monitor} : {file}"
+
+#: src/ui/preview.rs
+msgid "Before the preview\n{wallpapers}\nCancel restores them with Fill scaling and wallr's frame rate."
+msgstr "Avant l’aperçu\n{wallpapers}\nAnnuler les rétablit avec le mode Remplir et la fréquence d’images de wallr."
+
+#: src/ui/previewer.rs
+msgid "Sending to the monitors crashed"
+msgstr "L’envoi aux écrans a planté"
+
+#: src/ui/scanner.rs
+msgid "Reading the library crashed"
+msgstr "La lecture de la bibliothèque a planté"
+
+#: src/ui/scanner.rs
+msgid "Refresh, and report the problem if it happens again."
+msgstr "Actualisez, et signalez le problème s’il se reproduit."
+
+#: src/ui/settings.rs
+msgid "Follow the system"
+msgstr "Suivre le système"
+
+#: src/ui/settings.rs
+msgid "Light"
+msgstr "Clair"
+
+#: src/ui/settings.rs
+msgid "Dark"
+msgstr "Sombre"
+
+#: src/ui/settings.rs
+msgid "Check again"
+msgstr "Vérifier à nouveau"
+
+#: src/ui/settings.rs
+msgid "wallr daemon"
+msgstr "Démon wallr"
+
+#: src/ui/settings.rs
+msgid "Status"
+msgstr "État"
+
+#: src/ui/settings.rs
+msgid "Socket"
+msgstr "Socket"
+
+#: src/ui/settings.rs
+msgid "Version"
+msgstr "Version"
+
+#: src/ui/settings.rs
+msgid "Supported version"
+msgstr "Version prise en charge"
+
+#: src/ui/settings.rs
+msgid "Custom transitions"
+msgstr "Transitions personnalisées"
+
+#: src/ui/settings.rs
+msgid "Playback"
+msgstr "Lecture"
+
+#: src/ui/settings.rs
+msgid "Warning"
+msgstr "Avertissement"
+
+#: src/ui/settings.rs
+msgid "Last connection problem"
+msgstr "Dernier problème de connexion"
+
+#: src/ui/settings.rs
+msgid "Unknown"
+msgstr "Inconnu"
+
+#: src/ui/settings.rs
+msgid "Running"
+msgstr "En cours"
+
+#: src/ui/settings.rs
+msgid "Paused"
+msgstr "En pause"
+
+#: src/ui/settings.rs
+msgid "These preferences do not change wallr's configuration."
+msgstr "Ces préférences ne modifient pas la configuration de wallr."
+
+#: src/ui/settings.rs
+msgid "Color scheme"
+msgstr "Thème de couleurs"
+
+#: src/ui/settings.rs
+msgid "Preview wallpapers when selected"
+msgstr "Afficher un aperçu des fonds d’écran à la sélection"
+
+#: src/ui/settings.rs
+msgid "Each preview runs your wallr hooks and reload commands, and is added to wallr's history. When off, the monitors change on Apply or Play transition only."
+msgstr "Chaque aperçu exécute vos hooks wallr et vos commandes de rechargement, et s’ajoute à l’historique de wallr. Désactivé, les écrans ne changent qu’avec Appliquer ou Jouer la transition."
+
+#: src/ui/settings.rs
+msgid "Preferences are not saved"
+msgstr "Les préférences ne sont pas enregistrées"
+
+#: src/ui/settings.rs
+msgid "Checking…"
+msgstr "Vérification…"
+
+#: src/ui/settings.rs
+msgid "Connected"
+msgstr "Connecté"
+
+#: src/ui/settings.rs
+msgid "Yes"
+msgstr "Oui"
+
+#: src/ui/settings.rs
+msgid "No, this needs wallr {version} or newer"
+msgstr "Non, il faut wallr {version} ou une version plus récente"
+
+#: src/ui/transition.rs
+msgid "Not saved: wallr's configuration has no transition setting"
+msgstr "Non enregistrée : la configuration de wallr n’a pas de réglage de transition"
+
+#: src/ui/transition.rs
+msgid "Transition"
+msgstr "Transition"
+
+#: src/ui/transition.rs
+msgid "Effect"
+msgstr "Effet"
+
+#: src/ui/transition.rs
+msgid "Duration"
+msgstr "Durée"
+
+#: src/ui/transition.rs
+msgid "In milliseconds"
+msgstr "En millisecondes"
+
+#: src/ui/transition.rs
+msgid "Easing"
+msgstr "Courbe d’accélération"
+
+#: src/ui/transition.rs
+msgid "Direction"
+msgstr "Direction"
+
+#: src/ui/transition.rs
+msgid "In degrees. -1 uses the direction or the origin"
+msgstr "En degrés. -1 utilise la direction ou l’origine"
+
+#: src/ui/transition.rs
+msgid "Play transition"
+msgstr "Jouer la transition"
+
+#: src/ui/transition.rs
+msgid "Try on the monitors"
+msgstr "Essayer sur les écrans"
+
+#: src/ui/transition.rs
+msgid "The monitors turn black, then play it. This runs your hooks."
+msgstr "Les écrans deviennent noirs, puis la jouent. Cela exécute vos hooks."
+
+#: src/ui/transition.rs
+msgid "Resume playback to try it."
+msgstr "Reprenez la lecture pour l’essayer."
+
+#: src/ui/window.rs
+msgid "Library"
+msgstr "Bibliothèque"
+
+#: src/ui/window.rs
+msgid "Preview"
+msgstr "Aperçu"
+
+#: src/ui/window.rs
+msgid "Settings"
+msgstr "Paramètres"
+
+#: src/ui/window.rs
+msgid "Saved to wallr's configuration"
+msgstr "Enregistré dans la configuration de wallr"
+
+#: src/ui/window.rs
+msgid "Retry"
+msgstr "Réessayer"
+
+#: src/ui/window.rs
+msgid "Save failed"
+msgstr "Échec de l’enregistrement"
+
+#: src/ui/window.rs
+msgid "Image effects saved, but not displayed"
+msgstr "Effets d’image enregistrés, mais non affichés"
+
+#: src/ui/window.rs
+msgid "{what}: {reason}. {help}"
+msgstr "{what} : {reason}. {help}"
+
+#: src/ui/window.rs
+msgid "The wallr daemon is not available"
+msgstr "Le démon wallr n’est pas disponible"
+
+#: src/ui/window.rs
+msgid "The wallr daemon is too old"
+msgstr "Le démon wallr est trop ancien"
+
+#: src/ui/window.rs
+msgid "Dismiss"
+msgstr "Ignorer"
+
+#: src/ui/window.rs
+msgid "The preview failed"
+msgstr "L’aperçu a échoué"
+
+#: src/ui/window.rs
+msgid "Apply failed"
+msgstr "Échec de l’application"
+
+#: src/ui/window.rs
+msgid "Cancel failed"
+msgstr "Échec de l’annulation"
+
+#: src/wallr/client.rs
+msgid "no text"
+msgstr "aucun texte"
+
+#: src/wallr/client.rs
+msgid "it is larger than 1 MiB"
+msgstr "elle dépasse 1 Mio"
+
+#: src/wallr/protocol.rs
+msgid "unexpected text `{text}`"
+msgstr "texte inattendu `{text}`"

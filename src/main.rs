@@ -12,6 +12,7 @@ mod cli;
 mod config;
 mod error;
 mod files;
+mod i18n;
 mod library;
 mod preferences;
 mod state;

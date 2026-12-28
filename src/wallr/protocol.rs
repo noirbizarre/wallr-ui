@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::i18n::trf;
 use crate::state::{Monitor, Parameter, Playback, Transition, Version};
 use serde_json::{Map, Value, json};
 
@@ -114,7 +115,7 @@ pub(super) struct Status {
 fn unreadable(command: &'static str, detail: &str) -> Error {
     Error::UnreadableResponse {
         command,
-        detail: format!("unexpected text `{detail}`"),
+        detail: trf("unexpected text `{text}`", &[("text", detail)]),
     }
 }
 

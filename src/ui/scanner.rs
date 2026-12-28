@@ -11,6 +11,7 @@ use adw::{gio, glib};
 use super::problem;
 use super::store::Store;
 use crate::error::Result;
+use crate::i18n::tr;
 use crate::library::{self, Scan, Settings};
 use crate::state::Problem;
 
@@ -211,8 +212,8 @@ fn load() -> Result<(PathBuf, Settings)> {
 
 fn crashed() -> Problem {
     Problem {
-        reason: "Reading the library crashed".into(),
-        help: "Refresh, and report the problem if it happens again.".into(),
+        reason: tr("Reading the library crashed").into(),
+        help: tr("Refresh, and report the problem if it happens again.").into(),
     }
 }
 

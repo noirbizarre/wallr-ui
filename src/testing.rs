@@ -32,6 +32,13 @@ pub(crate) struct Desktop {
 impl Desktop {
     /// Call first: the environment must be set before GLib reads any of it.
     pub(crate) fn start() -> Self {
+        // Tests look for English texts, whatever the desktop of whoever runs
+        // them.
+        Self::start_in("en")
+    }
+
+    /// Like [`Self::start`], for a user of another language.
+    pub(crate) fn start_in(language: &str) -> Self {
         assert!(
             std::env::var_os("NEXTEST").is_some(),
             "widget tests need one process each: run them with `mise test`"
@@ -43,6 +50,8 @@ impl Desktop {
         // environment has been started yet.
         unsafe {
             std::env::set_var("HOME", home);
+            std::env::set_var("LANGUAGE", language);
+            std::env::set_var("LC_ALL", "C.UTF-8");
             std::env::set_var("XDG_CONFIG_HOME", home.join("config"));
             std::env::set_var("XDG_CACHE_HOME", home.join("cache"));
             std::env::set_var("XDG_DATA_HOME", home.join("data"));

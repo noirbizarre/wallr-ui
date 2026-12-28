@@ -9,18 +9,19 @@ use adw::{gio, glib, gtk};
 use super::problem;
 use super::store::Store;
 use crate::config;
+use crate::i18n::{noop, tr, trf};
 use crate::state::{ImageEffect, Problem};
 
-const ABOUT: &str = "All monitors. Displayed after Save";
+const ABOUT: &str = noop("All monitors. Displayed after Save");
 
 pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
     // Set while the sliders show the draft, which is not an edit.
     let syncing = Rc::new(Cell::new(false));
     let section = adw::ExpanderRow::builder()
-        .title("Image effects")
+        .title(tr("Image effects"))
         // The reason a file cannot be read holds its path.
         .use_markup(false)
-        .subtitle(ABOUT)
+        .subtitle(tr(ABOUT))
         .build();
 
     let sliders = ImageEffect::ALL.map(|effect| {
@@ -47,14 +48,14 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
                 }
             }
         ));
-        let row = adw::ActionRow::builder().title(effect.label()).build();
+        let row = adw::ActionRow::builder().title(tr(effect.label())).build();
         row.add_suffix(&scale);
         section.add_row(&row);
         (effect, scale)
     });
 
     let reset = gtk::Button::builder()
-        .label("Reset")
+        .label(tr("Reset"))
         .valign(gtk::Align::Center)
         .build();
     reset.connect_clicked(glib::clone!(
@@ -63,7 +64,7 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
         move |_| store.update(|state| state.effects.reset())
     ));
     let reset_row = adw::ActionRow::builder()
-        .title("Remove all effects")
+        .title(tr("Remove all effects"))
         .build();
     reset_row.add_suffix(&reset);
     section.add_row(&reset_row);
@@ -97,9 +98,12 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
             reset.set_sensitive(effects.loaded);
             match &effects.problem {
                 Some(problem) => {
-                    section.set_subtitle(&format!("{}. {}", problem.reason, problem.help));
+                    section.set_subtitle(&trf(
+                        "{reason}. {help}",
+                        &[("reason", &problem.reason), ("help", &problem.help)],
+                    ));
                 }
-                None => section.set_subtitle(ABOUT),
+                None => section.set_subtitle(tr(ABOUT)),
             }
         }
     ));
@@ -121,8 +125,8 @@ fn load(store: &Store) {
             }
             Err(_) => {
                 state.effects.problem = Some(Problem {
-                    reason: "Reading the image effects crashed".into(),
-                    help: "Report the problem.".into(),
+                    reason: tr("Reading the image effects crashed").into(),
+                    help: tr("Report the problem.").into(),
                 });
             }
         });

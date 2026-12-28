@@ -7,29 +7,30 @@ use adw::{gio, glib, gtk};
 use super::previewer::transmit;
 use super::problem;
 use super::store::Store;
+use crate::i18n::{noop, tr};
 use crate::state::{AppState, Cancellation, Connection, Problem, Transition};
 use crate::{config, wallr};
 
 const UNSAVABLE: &str =
-    "Save writes one scaling mode and frame rate limit for all monitors, not one for each.";
+    noop("Save writes one scaling mode and frame rate limit for all monitors, not one for each.");
 const UNSAVABLE_TRANSITION: &str =
-    "Save does not write the transition: wallr's configuration has no setting for it.";
+    noop("Save does not write the transition: wallr's configuration has no setting for it.");
 
 /// Shown while the draft differs from what was last applied or saved.
 pub(super) fn bar(store: &Store) -> gtk::ActionBar {
     let status = gtk::Label::builder()
         .wrap(true)
         .xalign(0.0)
-        .label("Unapplied changes")
+        .label(tr("Unapplied changes"))
         .build();
-    let cancel = gtk::Button::with_label("Cancel");
+    let cancel = gtk::Button::with_label(tr("Cancel"));
     cancel.connect_clicked(glib::clone!(
         #[strong]
         store,
         move |_| self::cancel(&store)
     ));
     let apply = gtk::Button::builder()
-        .label("Apply")
+        .label(tr("Apply"))
         .css_classes(["suggested-action"])
         .build();
     apply.connect_clicked(glib::clone!(
@@ -38,8 +39,8 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
         move |_| self::apply(&store)
     ));
 
-    let save = gtk::Button::with_label("Save");
-    save.set_tooltip_text(Some("Write to wallr's configuration file"));
+    let save = gtk::Button::with_label(tr("Save"));
+    save.set_tooltip_text(Some(tr("Write to wallr's configuration file")));
     save.connect_clicked(glib::clone!(
         #[strong]
         store,
@@ -76,27 +77,27 @@ pub(super) fn bar(store: &Store) -> gtk::ActionBar {
             if state.has_unsaved_wallpaper() {
                 let draft = state.workflow.draft();
                 if draft.has_unsavable_difference() {
-                    limits.push(UNSAVABLE);
+                    limits.push(tr(UNSAVABLE));
                 }
                 if draft.transition != Transition::default() {
-                    limits.push(UNSAVABLE_TRANSITION);
+                    limits.push(tr(UNSAVABLE_TRANSITION));
                 }
             }
             save.set_tooltip_text(Some(&if limits.is_empty() {
-                "Write to wallr's configuration file".into()
+                tr("Write to wallr's configuration file").into()
             } else {
                 limits.join("\n")
             }));
             let text = if !unapplied && !state.has_unsaved_wallpaper() {
-                "Unsaved image effects"
+                tr("Unsaved image effects")
             } else if !unapplied {
-                "Applied, not saved"
+                tr("Applied, not saved")
             } else if unknown {
-                "Unapplied changes. Cancel is not possible: the previous wallpapers are not known."
+                tr("Unapplied changes. Cancel is not possible: the previous wallpapers are not known.")
             } else if state.workflow.draft().has_wallpaper() && !state.has_unsaved_wallpaper() {
-                "Saved, not applied"
+                tr("Saved, not applied")
             } else {
-                "Unapplied changes"
+                tr("Unapplied changes")
             };
             // Said next to Save, before the user relies on it.
             limits.insert(0, text);
@@ -134,8 +135,8 @@ pub(super) fn save(store: &Store) {
             Ok(Ok(())) => state.save_succeeded(saving),
             Ok(Err(error)) => state.save_failed(problem(&error)),
             Err(_) => state.save_failed(Problem {
-                reason: "Saving crashed".into(),
-                help: "Retry, and report the problem if it happens again.".into(),
+                reason: tr("Saving crashed").into(),
+                help: tr("Retry, and report the problem if it happens again.").into(),
             }),
         });
         if reloads {
@@ -154,8 +155,8 @@ pub(super) async fn reload(store: &Store) {
             Ok(Ok(())) => None,
             Ok(Err(error)) => Some(problem(&error)),
             Err(_) => Some(Problem {
-                reason: "Reloading wallr crashed".into(),
-                help: "Retry, and report the problem if it happens again.".into(),
+                reason: tr("Reloading wallr crashed").into(),
+                help: tr("Retry, and report the problem if it happens again.").into(),
             }),
         };
     });

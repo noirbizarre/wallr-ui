@@ -7,6 +7,8 @@
 use miette::Diagnostic;
 use thiserror::Error;
 
+use crate::i18n::{tr, trf};
+
 /// The crate's result type.
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 
@@ -18,7 +20,10 @@ pub(crate) type Result<T> = std::result::Result<T, Error>;
 #[non_exhaustive]
 pub(crate) enum Error {
     /// Reading or writing a file failed.
-    #[error("failed to access `{path}`")]
+    #[error(
+        "{}",
+        trf("failed to access `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(code(wallr_ui::error::io))]
     Io {
         /// The path that could not be accessed.
@@ -29,10 +34,13 @@ pub(crate) enum Error {
     },
 
     /// Nothing accepted a connection on the daemon socket.
-    #[error("cannot reach the wallr daemon at `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot reach the wallr daemon at `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::unavailable),
-        help("Start it with `wallr daemon`, then retry.")
+        help("{}", tr("Start it with `wallr daemon`, then retry."))
     )]
     DaemonUnavailable {
         /// The socket that was tried.
@@ -43,10 +51,16 @@ pub(crate) enum Error {
     },
 
     /// No daemon socket, and no `wallr` command to start a daemon with.
-    #[error("cannot reach the wallr daemon at `{path}`, and there is no `wallr` command in PATH")]
+    #[error(
+        "{}",
+        trf("cannot reach the wallr daemon at `{path}`, and there is no `wallr` command in PATH", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::not_installed),
-        help("Install wallr, or if it is installed elsewhere, run `wallr daemon` from there.")
+        help(
+            "{}",
+            tr("Install wallr, or if it is installed elsewhere, run `wallr daemon` from there.")
+        )
     )]
     NotInstalled {
         /// The socket that was tried.
@@ -54,10 +68,16 @@ pub(crate) enum Error {
     },
 
     /// The file holding wallr-ui's preferences is not valid.
-    #[error("cannot read the preferences `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot read the preferences `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::preferences::invalid),
-        help("Fix or delete the file, then restart wallr-ui. It is not changed until then.")
+        help(
+            "{}",
+            tr("Fix or delete the file, then restart wallr-ui. It is not changed until then.")
+        )
     )]
     InvalidPreferences {
         /// The file.
@@ -68,10 +88,16 @@ pub(crate) enum Error {
     },
 
     /// The preferences could not be written.
-    #[error("cannot save the preferences `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot save the preferences `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::preferences::not_saved),
-        help("Check that you can write to this file and that the disk is not full.")
+        help(
+            "{}",
+            tr("Check that you can write to this file and that the disk is not full.")
+        )
     )]
     PreferencesNotSaved {
         /// The file.
@@ -83,10 +109,13 @@ pub(crate) enum Error {
 
     /// wallr's configuration file is not valid YAML, or `daemon.socket` is
     /// not a string.
-    #[error("cannot read the wallr configuration `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot read the wallr configuration `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::config::invalid),
-        help("Fix the YAML in the file, then retry.")
+        help("{}", tr("Fix the YAML in the file, then retry."))
     )]
     InvalidConfig {
         /// The configuration file.
@@ -98,10 +127,16 @@ pub(crate) enum Error {
 
     /// The configuration file is valid, but its layout cannot be changed
     /// without rewriting what the user wrote.
-    #[error("cannot change the wallr configuration `{path}` without rewriting it")]
+    #[error(
+        "{}",
+        trf("cannot change the wallr configuration `{path}` without rewriting it", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::config::not_editable),
-        help("Write the `wallpaper` and `daemon` sections as indented keys, then retry.")
+        help(
+            "{}",
+            tr("Write the `wallpaper` and `daemon` sections as indented keys, then retry.")
+        )
     )]
     ConfigNotEditable {
         /// The configuration file.
@@ -112,10 +147,16 @@ pub(crate) enum Error {
     },
 
     /// The configuration file could not be written.
-    #[error("cannot save the wallr configuration `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot save the wallr configuration `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::config::not_saved),
-        help("Check that you can write to this file and that the disk is not full.")
+        help(
+            "{}",
+            tr("Check that you can write to this file and that the disk is not full.")
+        )
     )]
     ConfigNotSaved {
         /// The file.
@@ -126,10 +167,16 @@ pub(crate) enum Error {
     },
 
     /// A wallpaper path that wallr would not read back as written.
-    #[error("the wallpaper path `{path}` cannot be written to wallr's configuration")]
+    #[error(
+        "{}",
+        trf("the wallpaper path `{path}` cannot be written to wallr's configuration", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::config::unsavable_wallpaper),
-        help("Rename the file or its folder, without `$` and as valid UTF-8.")
+        help(
+            "{}",
+            tr("Rename the file or its folder, without `$` and as valid UTF-8.")
+        )
     )]
     UnsavableWallpaper {
         /// The path.
@@ -138,19 +185,28 @@ pub(crate) enum Error {
 
     /// There is nowhere to find wallr's configuration.
     #[error(
-        "neither WALLR_CONFIG, XDG_CONFIG_HOME nor HOME is set, so there is no file to save to"
+        "{}",
+        tr(
+            "neither WALLR_CONFIG, XDG_CONFIG_HOME nor HOME is set, so there is no file to save to"
+        )
     )]
     #[diagnostic(
         code(wallr_ui::config::no_path),
-        help("Start wallr-ui from your desktop session, or set HOME.")
+        help("{}", tr("Start wallr-ui from your desktop session, or set HOME."))
     )]
     NoConfigPath,
 
     /// The configured socket path refers to a variable that is not set.
-    #[error("the wallr socket path uses ${name}, which is not set")]
+    #[error(
+        "{}",
+        trf("the wallr socket path uses ${name}, which is not set", &[("name", &.name.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::unset_variable),
-        help("Set it for wallr-ui, or change `daemon.socket` in wallr's configuration.")
+        help(
+            "{}",
+            tr("Set it for wallr-ui, or change `daemon.socket` in wallr's configuration.")
+        )
     )]
     UnsetVariable {
         /// The variable.
@@ -158,10 +214,16 @@ pub(crate) enum Error {
     },
 
     /// The configured socket path cannot be expanded.
-    #[error("the wallr socket path `{path}` has a malformed `${{...}}` reference")]
+    #[error(
+        "{}",
+        trf("the wallr socket path `{path}` has a malformed `${...}` reference", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::invalid_socket),
-        help("Fix `daemon.socket` in wallr's configuration, or `WALLR_SOCKET`.")
+        help(
+            "{}",
+            tr("Fix `daemon.socket` in wallr's configuration, or `WALLR_SOCKET`.")
+        )
     )]
     InvalidSocket {
         /// The path as configured.
@@ -169,10 +231,16 @@ pub(crate) enum Error {
     },
 
     /// The daemon did not answer in time.
-    #[error("the wallr daemon did not answer `{command}` in time")]
+    #[error(
+        "{}",
+        trf("the wallr daemon did not answer `{command}` in time", &[("command", .command)])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::timeout),
-        help("It may be busy loading a wallpaper. Restart it if this persists.")
+        help(
+            "{}",
+            tr("It may be busy loading a wallpaper. Restart it if this persists.")
+        )
     )]
     Timeout {
         /// The command that was sent.
@@ -180,10 +248,13 @@ pub(crate) enum Error {
     },
 
     /// The connection broke before a full answer arrived.
-    #[error("the connection to the wallr daemon closed during `{command}`")]
+    #[error(
+        "{}",
+        trf("the connection to the wallr daemon closed during `{command}`", &[("command", .command)])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::connection_lost),
-        help("Check that `wallr daemon` is still running.")
+        help("{}", tr("Check that `wallr daemon` is still running."))
     )]
     ConnectionLost {
         /// The command that was sent.
@@ -194,10 +265,16 @@ pub(crate) enum Error {
     },
 
     /// The answer does not have the expected form.
-    #[error("cannot read the answer to `{command}`: {detail}")]
+    #[error(
+        "{}",
+        trf("cannot read the answer to `{command}`: {detail}", &[("command", .command), ("detail", &.detail.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::unreadable_response),
-        help("This wallr version may word its answers differently. Report the problem.")
+        help(
+            "{}",
+            tr("This wallr version may word its answers differently. Report the problem.")
+        )
     )]
     UnreadableResponse {
         /// The command that was sent.
@@ -207,10 +284,13 @@ pub(crate) enum Error {
     },
 
     /// wallr refused the command.
-    #[error("wallr rejected `{command}`: {message}")]
+    #[error(
+        "{}",
+        trf("wallr rejected `{command}`: {message}", &[("command", .command), ("message", &.message.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::rejected),
-        help("Correct what wallr reports, then retry.")
+        help("{}", tr("Correct what wallr reports, then retry."))
     )]
     Rejected {
         /// The command that was sent.
@@ -220,10 +300,13 @@ pub(crate) enum Error {
     },
 
     /// The daemon does not know the command.
-    #[error("this wallr daemon does not support `{command}`")]
+    #[error(
+        "{}",
+        trf("this wallr daemon does not support `{command}`", &[("command", .command)])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::unsupported_command),
-        help("Upgrade wallr, then restart its daemon.")
+        help("{}", tr("Upgrade wallr, then restart its daemon."))
     )]
     UnsupportedCommand {
         /// The command that was sent.
@@ -231,10 +314,13 @@ pub(crate) enum Error {
     },
 
     /// The daemon is older than the oldest supported release.
-    #[error("wallr {version} is older than {minimum}, the oldest version wallr-ui supports")]
+    #[error(
+        "{}",
+        trf("wallr {version} is older than {minimum}, the oldest version wallr-ui supports", &[("version", &.version.to_string()), ("minimum", &.minimum.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::unsupported_version),
-        help("Upgrade wallr, then restart its daemon.")
+        help("{}", tr("Upgrade wallr, then restart its daemon."))
     )]
     UnsupportedVersion {
         /// The daemon's version.
@@ -244,10 +330,13 @@ pub(crate) enum Error {
     },
 
     /// A wallpaper path that cannot be sent over the socket.
-    #[error("the wallpaper path `{path}` is not valid UTF-8")]
+    #[error(
+        "{}",
+        trf("the wallpaper path `{path}` is not valid UTF-8", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::unsendable_path),
-        help("Rename the file or its folder.")
+        help("{}", tr("Rename the file or its folder."))
     )]
     UnsendablePath {
         /// The path, with the invalid bytes replaced.
@@ -255,10 +344,16 @@ pub(crate) enum Error {
     },
 
     /// A library folder cannot be listed.
-    #[error("cannot read the folder `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot read the folder `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::library::unreadable_folder),
-        help("Check that it exists and that you can read it, or remove it from the library.")
+        help(
+            "{}",
+            tr("Check that it exists and that you can read it, or remove it from the library.")
+        )
     )]
     UnreadableFolder {
         /// The folder.
@@ -269,10 +364,16 @@ pub(crate) enum Error {
     },
 
     /// A wallpaper cannot be decoded.
-    #[error("cannot read the image `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot read the image `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::library::unreadable_image),
-        help("Check that the file is a complete PNG, JPEG, WebP or GIF image.")
+        help(
+            "{}",
+            tr("Check that the file is a complete PNG, JPEG, WebP or GIF image.")
+        )
     )]
     UnreadableImage {
         /// The file.
@@ -283,10 +384,16 @@ pub(crate) enum Error {
     },
 
     /// The file holding folders and favourites is not valid.
-    #[error("cannot read the library settings `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot read the library settings `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::library::invalid_settings),
-        help("Fix or delete the file, then restart wallr-ui. It is not changed until then.")
+        help(
+            "{}",
+            tr("Fix or delete the file, then restart wallr-ui. It is not changed until then.")
+        )
     )]
     InvalidLibrary {
         /// The file.
@@ -297,10 +404,16 @@ pub(crate) enum Error {
     },
 
     /// Folders or favourites could not be written.
-    #[error("cannot save the library settings `{path}`")]
+    #[error(
+        "{}",
+        trf("cannot save the library settings `{path}`", &[("path", &.path.to_string())])
+    )]
     #[diagnostic(
         code(wallr_ui::library::not_saved),
-        help("Check that you can write to this file and that the disk is not full.")
+        help(
+            "{}",
+            tr("Check that you can write to this file and that the disk is not full.")
+        )
     )]
     LibraryNotSaved {
         /// The file.
@@ -311,18 +424,27 @@ pub(crate) enum Error {
     },
 
     /// There is nowhere to keep the library settings.
-    #[error("neither XDG_CONFIG_HOME nor HOME is set, so wallr-ui cannot save its own files")]
+    #[error(
+        "{}",
+        tr("neither XDG_CONFIG_HOME nor HOME is set, so wallr-ui cannot save its own files")
+    )]
     #[diagnostic(
         code(wallr_ui::library::no_config_dir),
-        help("Start wallr-ui from your desktop session, or set HOME.")
+        help("{}", tr("Start wallr-ui from your desktop session, or set HOME."))
     )]
     NoConfigDir,
 
     /// The socket cannot be located.
-    #[error("XDG_RUNTIME_DIR is not set, so the wallr socket cannot be located")]
+    #[error(
+        "{}",
+        tr("XDG_RUNTIME_DIR is not set, so the wallr socket cannot be located")
+    )]
     #[diagnostic(
         code(wallr_ui::wallr::no_runtime_dir),
-        help("Start wallr-ui from your desktop session, or set XDG_RUNTIME_DIR.")
+        help(
+            "{}",
+            tr("Start wallr-ui from your desktop session, or set XDG_RUNTIME_DIR.")
+        )
     )]
     NoRuntimeDir,
 }

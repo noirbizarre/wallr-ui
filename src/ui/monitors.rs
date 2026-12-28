@@ -9,6 +9,7 @@ use adw::prelude::*;
 use adw::{gdk, glib, gtk};
 
 use super::store::Store;
+use crate::i18n::{tr, trf};
 use crate::state::{AppState, Target};
 
 /// One row of the list, `None` being all monitors.
@@ -20,7 +21,9 @@ struct Row {
 
 /// Hidden while no monitor is known.
 pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder().title("Monitors").build();
+    let group = adw::PreferencesGroup::builder()
+        .title(tr("Monitors"))
+        .build();
     group.set_margin_top(12);
     group.set_margin_start(12);
     group.set_margin_end(12);
@@ -114,7 +117,7 @@ fn row(store: &super::store::WeakStore, syncing: &Rc<Cell<bool>>, monitor: Optio
 
 fn show(row: &Row, state: &AppState) {
     let Some(name) = &row.monitor else {
-        row.row.set_title("All monitors");
+        row.row.set_title(tr("All monitors"));
         row.check.set_active(state.target == Target::AllMonitors);
         return;
     };
@@ -142,13 +145,13 @@ fn describe(state: &AppState, name: &str) -> String {
             parts.push(format!("{}×{}", monitor.width, monitor.height));
             // wallr does not report what a monitor displays.
             if let Some(last) = &monitor.last_wallpaper {
-                parts.push(format!("Last recorded: {}", file(last)));
+                parts.push(trf("Last recorded: {file}", &[("file", &file(last))]));
             }
         }
-        None => parts.push("Not connected".into()),
+        None => parts.push(tr("Not connected").into()),
     }
     if let Some(chosen) = &state.workflow.draft().on(name).wallpaper {
-        parts.push(format!("Chosen: {}", file(chosen)));
+        parts.push(trf("Chosen: {file}", &[("file", &file(chosen))]));
     }
     parts.join(" · ")
 }

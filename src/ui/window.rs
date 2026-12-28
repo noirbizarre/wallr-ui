@@ -10,6 +10,7 @@ use super::preferences::Keeper;
 use super::scanner::Scanner;
 use super::store::Store;
 use super::{actions, library, preview, previewer, settings};
+use crate::i18n::{tr, trf};
 use crate::state::{Action, Connection};
 
 pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
@@ -28,19 +29,19 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     views.add_titled_with_icon(
         &library::build(&store, &scanner, open_preview),
         Some("library"),
-        "Library",
+        tr("Library"),
         "view-grid-symbolic",
     );
     views.add_titled_with_icon(
         &preview::build(&store),
         Some("preview"),
-        "Preview",
+        tr("Preview"),
         "image-x-generic-symbolic",
     );
     views.add_titled_with_icon(
         &settings::build(&store, &poller, &keeper),
         Some("settings"),
-        "Settings",
+        tr("Settings"),
         "emblem-system-symbolic",
     );
 
@@ -104,7 +105,7 @@ fn saved_toasts(store: &Store, content: &adw::ToolbarView) -> adw::ToastOverlay 
         overlay,
         move |state| {
             if shown.replace(state.save.count) != state.save.count {
-                overlay.add_toast(adw::Toast::new("Saved to wallr's configuration"));
+                overlay.add_toast(adw::Toast::new(tr("Saved to wallr's configuration")));
             }
         }
     ));
@@ -113,7 +114,7 @@ fn saved_toasts(store: &Store, content: &adw::ToolbarView) -> adw::ToastOverlay 
 
 fn save_banner(store: &Store) -> adw::Banner {
     let banner = adw::Banner::builder()
-        .button_label("Retry")
+        .button_label(tr("Retry"))
         // The messages contain paths, which must not be parsed as markup.
         .use_markup(false)
         .build();
@@ -138,15 +139,22 @@ fn save_banner(store: &Store) -> adw::Banner {
                 .problem
                 .as_ref()
                 .filter(|_| state.has_unsaved_changes())
-                .map(|problem| ("Save failed", problem));
+                .map(|problem| (tr("Save failed"), problem));
             let not_displayed = state
                 .save
                 .reload_problem
                 .as_ref()
-                .map(|problem| ("Image effects saved, but not displayed", problem));
+                .map(|problem| (tr("Image effects saved, but not displayed"), problem));
             let shown = failed.or(not_displayed);
             if let Some((what, problem)) = shown {
-                banner.set_title(&format!("{what}: {}. {}", problem.reason, problem.help));
+                banner.set_title(&trf(
+                    "{what}: {reason}. {help}",
+                    &[
+                        ("what", what),
+                        ("reason", &problem.reason),
+                        ("help", &problem.help),
+                    ],
+                ));
             }
             banner.set_revealed(shown.is_some());
         }
@@ -156,7 +164,7 @@ fn save_banner(store: &Store) -> adw::Banner {
 
 /// Shown above every view while wallr cannot be used.
 fn banner(store: &Store, poller: &Poller) -> adw::Banner {
-    let banner = adw::Banner::builder().button_label("Retry").build();
+    let banner = adw::Banner::builder().button_label(tr("Retry")).build();
     banner.connect_button_clicked(glib::clone!(
         #[strong]
         poller,
@@ -167,8 +175,8 @@ fn banner(store: &Store, poller: &Poller) -> adw::Banner {
         banner,
         move |state| {
             let title = match state.connection {
-                Connection::Unavailable { .. } => Some("The wallr daemon is not available"),
-                Connection::Incompatible { .. } => Some("The wallr daemon is too old"),
+                Connection::Unavailable { .. } => Some(tr("The wallr daemon is not available")),
+                Connection::Incompatible { .. } => Some(tr("The wallr daemon is too old")),
                 Connection::Checking | Connection::Reachable => None,
             };
             if let Some(title) = title {
@@ -184,7 +192,7 @@ fn banner(store: &Store, poller: &Poller) -> adw::Banner {
 /// Reports a failed preview, apply or cancel.
 fn preview_banner(store: &Store) -> adw::Banner {
     let banner = adw::Banner::builder()
-        .button_label("Retry")
+        .button_label(tr("Retry"))
         // wallr's messages contain paths, which must not be parsed as markup.
         .use_markup(false)
         .build();
@@ -209,13 +217,24 @@ fn preview_banner(store: &Store) -> adw::Banner {
             if let Some((action, problem)) = problem {
                 // Without preview on select, nothing sends a preview again.
                 let repeatable = action != Action::Preview || state.preferences.preview_on_select;
-                banner.set_button_label(Some(if repeatable { "Retry" } else { "Dismiss" }));
+                banner.set_button_label(Some(if repeatable {
+                    tr("Retry")
+                } else {
+                    tr("Dismiss")
+                }));
                 let failed = match action {
-                    Action::Preview => "The preview failed",
-                    Action::Apply => "Apply failed",
-                    Action::Cancel => "Cancel failed",
+                    Action::Preview => tr("The preview failed"),
+                    Action::Apply => tr("Apply failed"),
+                    Action::Cancel => tr("Cancel failed"),
                 };
-                banner.set_title(&format!("{failed}: {}. {}", problem.reason, problem.help));
+                banner.set_title(&trf(
+                    "{what}: {reason}. {help}",
+                    &[
+                        ("what", failed),
+                        ("reason", &problem.reason),
+                        ("help", &problem.help),
+                    ],
+                ));
             }
             banner.set_revealed(problem.is_some());
         }

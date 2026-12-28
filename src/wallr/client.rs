@@ -8,6 +8,7 @@ use std::time::Duration;
 use super::protocol::{self, Command, Response, Status};
 use super::socket;
 use crate::error::{Error, Result};
+use crate::i18n::tr;
 use crate::state::{Monitor, ScalingMode, Transition, Version};
 
 /// wallr's own bound on an answer.
@@ -109,7 +110,7 @@ impl Client {
         self.send(command, self.query_timeout)?
             .ok_or_else(|| Error::UnreadableResponse {
                 command: command.name(),
-                detail: "no text".into(),
+                detail: tr("no text").into(),
             })
     }
 
@@ -149,7 +150,7 @@ impl Client {
             return Err(failed(ErrorKind::UnexpectedEof.into()));
         }
         if line.len() as u64 > MAX_RESPONSE {
-            return Err(unreadable("it is larger than 1 MiB".into()));
+            return Err(unreadable(tr("it is larger than 1 MiB").into()));
         }
         let response: Response =
             serde_json::from_slice(&line).map_err(|error| unreadable(error.to_string()))?;

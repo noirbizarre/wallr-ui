@@ -10,6 +10,7 @@ use adw::{gio, glib};
 use super::problem;
 use super::store::{Store, WeakStore};
 use crate::error::Error;
+use crate::i18n::tr;
 use crate::state::{Action, AppState, Problem, Request};
 use crate::wallr::{self, Outcome};
 
@@ -77,8 +78,8 @@ pub(super) async fn transmit(
         let Ok(outcome) = outcome else {
             // The panic hook has already reported it.
             return state.preview.crashed(Problem {
-                reason: "Sending to the monitors crashed".into(),
-                help: "Retry, and report the problem if it happens again.".into(),
+                reason: tr("Sending to the monitors crashed").into(),
+                help: tr("Retry, and report the problem if it happens again.").into(),
             });
         };
         if let Some(displayed) = outcome.previous {

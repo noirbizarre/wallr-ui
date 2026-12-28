@@ -8,24 +8,25 @@ use adw::{gio, glib, gtk};
 
 use super::previewer::transmit;
 use super::store::Store;
+use crate::i18n::{noop, tr};
 use crate::state::{
     AppState, BUILT_IN, CUSTOM_TRANSITIONS_SINCE, Direction, Easing, MAX_DURATION_MS, Parameter,
     Playback, Transition,
 };
 use crate::{config, wallr};
 
-const UNSAVED: &str = "Not saved: wallr's configuration has no transition setting";
+const UNSAVED: &str = noop("Not saved: wallr's configuration has no transition setting");
 
 pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
     // Set while the controls show the draft, which is not an edit.
     let syncing = Rc::new(Cell::new(false));
     let section = adw::ExpanderRow::builder()
-        .title("Transition")
-        .subtitle(UNSAVED)
+        .title(tr("Transition"))
+        .subtitle(tr(UNSAVED))
         .build();
 
     let effect = adw::ComboRow::builder()
-        .title("Effect")
+        .title(tr("Effect"))
         .model(&gtk::StringList::new(&[]))
         .build();
     effect.connect_selected_notify(edit(store, &syncing, |row: &adw::ComboRow, store| {
@@ -44,8 +45,8 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
     section.add_row(&effect);
 
     let duration = adw::SpinRow::with_range(0.0, MAX_DURATION_MS.into(), 100.0);
-    duration.set_title("Duration");
-    duration.set_subtitle("In milliseconds");
+    duration.set_title(tr("Duration"));
+    duration.set_subtitle(tr("In milliseconds"));
     duration.set_widget_name("duration");
     duration.connect_value_notify(edit(store, &syncing, |row: &adw::SpinRow, store| {
         let value = row.value() as u32;
@@ -54,8 +55,10 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
     section.add_row(&duration);
 
     let easing = adw::ComboRow::builder()
-        .title("Easing")
-        .model(&gtk::StringList::new(&Easing::ALL.map(Easing::label)))
+        .title(tr("Easing"))
+        .model(&gtk::StringList::new(
+            &Easing::ALL.map(|easing| tr(easing.label())),
+        ))
         .build();
     easing.connect_selected_notify(edit(store, &syncing, |row: &adw::ComboRow, store| {
         if let Some(&value) = Easing::ALL.get(row.selected() as usize) {
@@ -65,8 +68,10 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
     section.add_row(&easing);
 
     let direction = adw::ComboRow::builder()
-        .title("Direction")
-        .model(&gtk::StringList::new(&Direction::ALL.map(Direction::label)))
+        .title(tr("Direction"))
+        .model(&gtk::StringList::new(
+            &Direction::ALL.map(|direction| tr(direction.label())),
+        ))
         .build();
     direction.connect_selected_notify(edit(store, &syncing, |row: &adw::ComboRow, store| {
         if let Some(&value) = Direction::ALL.get(row.selected() as usize) {
@@ -87,10 +92,10 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
         };
         let row = adw::SpinRow::with_range(low, max, step);
         row.set_digits(digits);
-        row.set_title(parameter.label());
+        row.set_title(tr(parameter.label()));
         row.set_widget_name(parameter.label());
         if parameter == Parameter::Angle {
-            row.set_subtitle("In degrees. -1 uses the direction or the origin");
+            row.set_subtitle(tr("In degrees. -1 uses the direction or the origin"));
         }
         row.connect_value_notify(edit(store, &syncing, move |row: &adw::SpinRow, store| {
             let value = Some(row.value()).filter(|&value| value >= min);
@@ -101,7 +106,7 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
     });
 
     let play = gtk::Button::builder()
-        .label("Play transition")
+        .label(tr("Play transition"))
         .valign(gtk::Align::Center)
         .build();
     play.connect_clicked(glib::clone!(
@@ -110,8 +115,10 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
         move |_| self::play(&store)
     ));
     let play_row = adw::ActionRow::builder()
-        .title("Try on the monitors")
-        .subtitle("The monitors turn black, then play it. This runs your hooks.")
+        .title(tr("Try on the monitors"))
+        .subtitle(tr(
+            "The monitors turn black, then play it. This runs your hooks.",
+        ))
         .build();
     play_row.add_suffix(&play);
     section.add_row(&play_row);
@@ -164,9 +171,9 @@ pub(super) fn build(store: &Store) -> adw::PreferencesGroup {
             syncing.set(false);
             play.set_sensitive(state.can_replay());
             play_row.set_subtitle(if state.daemon.playback == Some(Playback::Paused) {
-                "Resume playback to try it."
+                tr("Resume playback to try it.")
             } else {
-                "The monitors turn black, then play it. This runs your hooks."
+                tr("The monitors turn black, then play it. This runs your hooks.")
             });
         }
     ));
@@ -204,7 +211,7 @@ fn list(effect: &adw::ComboRow, state: &AppState) {
     let custom = state.custom_transitions.iter().filter(|_| supported);
     let names: Vec<_> = BUILT_IN
         .iter()
-        .map(|&(name, label)| (name, label))
+        .map(|&(name, label)| (name, tr(label)))
         .chain(custom.map(|name| (name.as_str(), name.as_str())))
         .collect();
     let labels: Vec<_> = names.iter().map(|&(_, label)| label).collect();

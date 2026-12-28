@@ -8,6 +8,7 @@ use adw::{gio, glib};
 
 use super::problem;
 use super::store::Store;
+use crate::i18n::tr;
 use crate::state::{AppState, Connection, Problem};
 use crate::{error, wallr};
 
@@ -70,8 +71,8 @@ impl Poller {
             }
             // The worker panicked; the panic hook has already reported it.
             Err(_) => state.daemon_lost(
-                "The connection check crashed".into(),
-                "Retry, and report the problem if it happens again.".into(),
+                tr("The connection check crashed").into(),
+                tr("Retry, and report the problem if it happens again.").into(),
             ),
         });
         self.busy.set(false);

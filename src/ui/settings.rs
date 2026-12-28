@@ -6,15 +6,16 @@ use adw::{glib, gtk};
 use super::connection::Poller;
 use super::preferences::Keeper;
 use super::store::Store;
+use crate::i18n::{noop, tr, trf};
 use crate::state::{
     AppState, CUSTOM_TRANSITIONS_SINCE, ColorScheme, Connection, MINIMUM_VERSION, Playback, Version,
 };
 
 /// In the order of the color scheme list.
 const SCHEMES: [(ColorScheme, &str); 3] = [
-    (ColorScheme::System, "Follow the system"),
-    (ColorScheme::Light, "Light"),
-    (ColorScheme::Dark, "Dark"),
+    (ColorScheme::System, noop("Follow the system")),
+    (ColorScheme::Light, noop("Light")),
+    (ColorScheme::Dark, noop("Dark")),
 ];
 
 pub(super) fn build(store: &Store, poller: &Poller, keeper: &Keeper) -> adw::PreferencesPage {
@@ -26,7 +27,7 @@ pub(super) fn build(store: &Store, poller: &Poller, keeper: &Keeper) -> adw::Pre
 
 fn daemon(store: &Store, poller: &Poller) -> adw::PreferencesGroup {
     let check = gtk::Button::builder()
-        .label("Check again")
+        .label(tr("Check again"))
         .valign(gtk::Align::Center)
         .build();
     check.connect_clicked(glib::clone!(
@@ -35,17 +36,17 @@ fn daemon(store: &Store, poller: &Poller) -> adw::PreferencesGroup {
         move |_| poller.retry()
     ));
     let group = adw::PreferencesGroup::builder()
-        .title("wallr daemon")
+        .title(tr("wallr daemon"))
         .header_suffix(&check)
         .build();
-    let status = row(&group, "Status");
-    let socket = row(&group, "Socket");
-    let version = row(&group, "Version");
-    let supported = row(&group, "Supported version");
-    let custom = row(&group, "Custom transitions");
-    let playback = row(&group, "Playback");
-    let warning = row(&group, "Warning");
-    let failure = row(&group, "Last connection problem");
+    let status = row(&group, tr("Status"));
+    let socket = row(&group, tr("Socket"));
+    let version = row(&group, tr("Version"));
+    let supported = row(&group, tr("Supported version"));
+    let custom = row(&group, tr("Custom transitions"));
+    let playback = row(&group, tr("Playback"));
+    let warning = row(&group, tr("Warning"));
+    let failure = row(&group, tr("Last connection problem"));
     store.subscribe(glib::clone!(
         #[weak]
         status,
@@ -69,20 +70,20 @@ fn daemon(store: &Store, poller: &Poller) -> adw::PreferencesGroup {
                 &state
                     .socket
                     .as_ref()
-                    .map_or_else(|| "Unknown".into(), |path| path.display().to_string()),
+                    .map_or_else(|| tr("Unknown").into(), |path| path.display().to_string()),
             );
             version.set_subtitle(
                 &state
                     .daemon
                     .version
-                    .map_or_else(|| "Unknown".into(), |version| version.to_string()),
+                    .map_or_else(|| tr("Unknown").into(), |version| version.to_string()),
             );
             supported.set_subtitle(&feature(state.daemon.version, MINIMUM_VERSION));
             custom.set_subtitle(&feature(state.daemon.version, CUSTOM_TRANSITIONS_SINCE));
             playback.set_subtitle(match state.daemon.playback {
-                Some(Playback::Running) => "Running",
-                Some(Playback::Paused) => "Paused",
-                None => "Unknown",
+                Some(Playback::Running) => tr("Running"),
+                Some(Playback::Paused) => tr("Paused"),
+                None => tr("Unknown"),
             });
             warning.set_subtitle(state.daemon.warning.as_deref().unwrap_or_default());
             warning.set_visible(state.daemon.warning.is_some());
@@ -97,11 +98,11 @@ fn daemon(store: &Store, poller: &Poller) -> adw::PreferencesGroup {
 fn application(store: &Store, keeper: &Keeper) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
         .title("wallr-ui")
-        .description("These preferences do not change wallr's configuration.")
+        .description(tr("These preferences do not change wallr's configuration."))
         .build();
-    let labels: Vec<_> = SCHEMES.iter().map(|&(_, label)| label).collect();
+    let labels: Vec<_> = SCHEMES.iter().map(|&(_, label)| tr(label)).collect();
     let scheme = adw::ComboRow::builder()
-        .title("Color scheme")
+        .title(tr("Color scheme"))
         .model(&gtk::StringList::new(&labels))
         .build();
     scheme.connect_selected_notify(glib::clone!(
@@ -114,11 +115,11 @@ fn application(store: &Store, keeper: &Keeper) -> adw::PreferencesGroup {
         }
     ));
     let preview = adw::SwitchRow::builder()
-        .title("Preview wallpapers when selected")
-        .subtitle(
+        .title(tr("Preview wallpapers when selected"))
+        .subtitle(tr(
             "Each preview runs your wallr hooks and reload commands, and is added to wallr's \
              history. When off, the monitors change on Apply or Play transition only.",
-        )
+        ))
         .active(true)
         .build();
     preview.connect_active_notify(glib::clone!(
@@ -131,7 +132,7 @@ fn application(store: &Store, keeper: &Keeper) -> adw::PreferencesGroup {
     ));
     group.add(&scheme);
     group.add(&preview);
-    let problem = row(&group, "Preferences are not saved");
+    let problem = row(&group, tr("Preferences are not saved"));
     store.subscribe(glib::clone!(
         #[weak]
         scheme,
@@ -171,8 +172,8 @@ fn row(group: &adw::PreferencesGroup, title: &str) -> adw::ActionRow {
 
 fn describe(connection: &Connection) -> String {
     match connection {
-        Connection::Checking => "Checking…".into(),
-        Connection::Reachable => "Connected".into(),
+        Connection::Checking => tr("Checking…").into(),
+        Connection::Reachable => tr("Connected").into(),
         Connection::Incompatible { reason, help } | Connection::Unavailable { reason, help } => {
             format!("{reason}\n{help}")
         }
@@ -182,9 +183,12 @@ fn describe(connection: &Connection) -> String {
 /// wallr cannot list what it supports, so this follows from its version.
 fn feature(version: Option<Version>, since: Version) -> String {
     match version {
-        None => "Unknown".into(),
-        Some(version) if version >= since => "Yes".into(),
-        Some(_) => format!("No, this needs wallr {since} or newer"),
+        None => tr("Unknown").into(),
+        Some(version) if version >= since => tr("Yes").into(),
+        Some(_) => trf(
+            "No, this needs wallr {version} or newer",
+            &[("version", &since.to_string())],
+        ),
     }
 }
 
@@ -225,6 +229,38 @@ mod tests {
             .subtitle()
             .unwrap_or_default()
             .to_string()
+    }
+
+    #[test]
+    fn a_french_desktop_shows_french_texts() {
+        let _desktop = Desktop::start_in("fr_FR");
+        let store = Store::default();
+        let (page, _keeper) = page(&store);
+
+        store.update(|state| {
+            state.daemon_answered(Report {
+                playback: Playback::Paused,
+                warning: None,
+                version: Some(Version {
+                    major: 0,
+                    minor: 12,
+                    patch: 0,
+                }),
+                monitors: None,
+            });
+        });
+
+        assert_eq!(subtitle(&page, "État"), "Connecté");
+        assert_eq!(subtitle(&page, "Lecture"), "En pause");
+        assert_eq!(
+            subtitle(&page, "Transitions personnalisées"),
+            "Non, il faut wallr 0.13.0 ou une version plus récente"
+        );
+        // Errors are translated where they are made, not by a view.
+        assert_eq!(
+            crate::error::Error::NoRuntimeDir.to_string(),
+            "XDG_RUNTIME_DIR n’est pas définie, le socket de wallr est donc introuvable"
+        );
     }
 
     #[test]

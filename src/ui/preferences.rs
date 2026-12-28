@@ -9,6 +9,7 @@ use adw::{gio, glib};
 use super::problem;
 use super::store::Store;
 use crate::error::Result;
+use crate::i18n::tr;
 use crate::preferences;
 use crate::state::{ColorScheme, Preferences, Problem};
 
@@ -124,8 +125,8 @@ fn read() -> Result<(PathBuf, Preferences)> {
 
 fn crashed() -> Problem {
     Problem {
-        reason: "Handling the preferences crashed".into(),
-        help: "Restart wallr-ui, and report the problem if it happens again.".into(),
+        reason: tr("Handling the preferences crashed").into(),
+        help: tr("Restart wallr-ui, and report the problem if it happens again.").into(),
     }
 }
 
