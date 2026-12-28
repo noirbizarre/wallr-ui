@@ -69,7 +69,7 @@ impl Client {
         let command = Command::Preview {
             path,
             monitor,
-            scaling_mode: protocol::scaling_mode(scaling),
+            scaling_mode: scaling.wallr_name(),
             fps,
             duration_ms: TRANSITION_MS,
             no_theme,
@@ -80,7 +80,7 @@ impl Client {
     /// Make the daemon read its configuration again.
     #[cfg_attr(
         not(test),
-        expect(dead_code, reason = "used after saving the configuration, issue #8")
+        expect(dead_code, reason = "not sent: saving only writes the file")
     )]
     pub(crate) fn reload(&self) -> Result<()> {
         self.send(&Command::Reload, CHANGE_TIMEOUT).map(drop)

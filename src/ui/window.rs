@@ -1,5 +1,7 @@
 //! The main window: navigation between the views, and the connection banner.
 
+use std::cell::Cell;
+
 use adw::glib;
 use adw::prelude::*;
 
@@ -51,6 +53,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     content.add_top_bar(&header);
     content.add_top_bar(&banner(&store, &poller));
     content.add_top_bar(&preview_banner(&store));
+    content.add_top_bar(&save_banner(&store));
     content.set_content(Some(&views));
     content.add_bottom_bar(&actions::bar(&store));
     content.add_bottom_bar(&bottom_switcher);
@@ -63,7 +66,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
         // libadwaita requires a minimum size on a window with breakpoints.
         .width_request(360)
         .height_request(294)
-        .content(&content)
+        .content(&saved_toasts(&store, &content))
         .build();
 
     // Too narrow for the switcher in the header: move it to the bottom.
@@ -84,6 +87,57 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     poller.follow(&window);
     scanner.start();
     window
+}
+
+/// Says that a save reached the file, which the bar alone does not show once it
+/// is hidden.
+fn saved_toasts(store: &Store, content: &adw::ToolbarView) -> adw::ToastOverlay {
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(content));
+    let shown = Cell::new(0);
+    store.subscribe(glib::clone!(
+        #[weak]
+        overlay,
+        move |state| {
+            if shown.replace(state.save.count) != state.save.count {
+                overlay.add_toast(adw::Toast::new("Saved to wallr's configuration"));
+            }
+        }
+    ));
+    overlay
+}
+
+fn save_banner(store: &Store) -> adw::Banner {
+    let banner = adw::Banner::builder()
+        .button_label("Retry")
+        // The messages contain paths, which must not be parsed as markup.
+        .use_markup(false)
+        .build();
+    banner.connect_button_clicked(glib::clone!(
+        #[strong]
+        store,
+        move |_| actions::save(&store)
+    ));
+    store.subscribe(glib::clone!(
+        #[weak]
+        banner,
+        move |state| {
+            // Nothing is left to retry once the choice is cancelled.
+            let problem = state
+                .save
+                .problem
+                .as_ref()
+                .filter(|_| state.has_unsaved_wallpaper());
+            if let Some(problem) = problem {
+                banner.set_title(&format!(
+                    "Save failed: {}. {}",
+                    problem.reason, problem.help
+                ));
+            }
+            banner.set_revealed(problem.is_some());
+        }
+    ));
+    banner
 }
 
 /// Shown above every view while wallr cannot be used.
@@ -168,15 +222,14 @@ mod tests {
         app
     }
 
-    /// The banner for the connection, then the one for the monitors.
-    fn banners(window: &adw::ApplicationWindow) -> (adw::Banner, adw::Banner) {
-        let mut banners: Vec<_> = all::<adw::Banner>(window)
+    /// The banners for the connection, the monitors and saving.
+    fn banners(window: &adw::ApplicationWindow) -> [adw::Banner; 3] {
+        let banners: Vec<_> = all::<adw::Banner>(window)
             .into_iter()
             // The library has a banner of its own, without a button.
             .filter(|banner| banner.button_label().is_some())
             .collect();
-        let preview = banners.pop().unwrap();
-        (banners.pop().unwrap(), preview)
+        banners.try_into().unwrap()
     }
 
     fn retry(banner: &adw::Banner) {
@@ -188,7 +241,7 @@ mod tests {
         let desktop = Desktop::start();
         let window = build(&application());
         window.present();
-        let (connection, _) = banners(&window);
+        let [connection, ..] = banners(&window);
         until("the daemon is found missing", || connection.is_revealed());
         assert_eq!(connection.title(), "The wallr daemon is not available");
 
@@ -216,7 +269,7 @@ mod tests {
         daemon.behave(|wallr| wallr.refusal = Some("daemon is paused"));
         let window = build(&application());
         window.present();
-        let (_, problem) = banners(&window);
+        let [_, problem, _] = banners(&window);
         let views = find(&window, |_: &adw::ViewStack| true).unwrap();
         let grid = find(&window, |_: &gtk::GridView| true).unwrap();
         until("the tile is on screen", || {
@@ -263,6 +316,39 @@ mod tests {
         daemon.behave(|wallr| wallr.refusal = None);
         retry(&problem);
         until("cancel is retried", || scaling.selected() == 0);
+    }
+
+    #[test]
+    fn a_failed_save_is_shown_until_a_retry_succeeds() {
+        let desktop = Desktop::start();
+        let file = desktop.file("config/wallr/config.yaml", "daemon: [unclosed\n");
+        desktop.file(
+            "config/user-dirs.dirs",
+            "XDG_PICTURES_DIR=\"$HOME/Pictures\"\n",
+        );
+        desktop.image("Pictures/lake.png");
+        let window = build(&application());
+        window.present();
+        let [.., failure] = banners(&window);
+        let grid = find(&window, |_: &gtk::GridView| true).unwrap();
+        until("the tile is on screen", || {
+            label(&grid, "lake.png").is_some()
+        });
+        grid.emit_by_name::<()>("activate", &[&0_u32]);
+
+        button(&window, "Save").emit_clicked();
+        until("the failure is shown", || failure.is_revealed());
+        assert!(failure.title().starts_with("Save failed:"));
+        assert!(label(&window, "Saved to wallr's configuration").is_none());
+
+        std::fs::write(&file, "").unwrap();
+        retry(&failure);
+
+        until("the success is shown", || {
+            label(&window, "Saved to wallr's configuration").is_some()
+        });
+        assert!(!failure.is_revealed());
+        assert!(std::fs::read_to_string(&file).unwrap().contains("lake.png"));
     }
 
     #[test]

@@ -36,12 +36,14 @@ src/
 ├── main.rs           the wallr-ui binary
 ├── cli.rs            argument types only
 ├── error.rs          the binary's error type
+├── files.rs          replaces a file in one step
 ├── testing.rs        the display, home and daemon of the widget tests
 ├── state/            what the UI knows
 │   ├── mod.rs        AppState: connection, daemon, monitors, workflow, preview
 │   ├── daemon.rs     what the daemon reports
 │   ├── library.rs    wallpapers, filtering, favourites
 │   ├── preview.rs    requests to the monitors, and what they replaced
+│   ├── save.rs       where saving stands
 │   ├── settings.rs   wallpaper, target monitors, scaling mode, frame rate
 │   └── workflow.rs   draft, applied and persisted settings
 ├── wallr/            the wallr daemon integration
@@ -49,7 +51,7 @@ src/
 │   ├── client.rs     requests over the socket
 │   ├── protocol.rs   commands and answer readers
 │   └── socket.rs     where the socket is
-├── config/           wallr's configuration file
+├── config/           reads and saves wallr's configuration file
 ├── library/          the wallpaper files
 │   ├── scan.rs       finds them in the folders
 │   ├── thumbnail.rs  reduced copies of the images
@@ -59,8 +61,8 @@ src/
     ├── store.rs      holds AppState and notifies the views
     ├── connection.rs polls the daemon
     ├── previewer.rs  sends the draft to the monitors as it is edited
-    ├── actions.rs    the Apply and Cancel bar
-    ├── window.rs     view switcher, connection and failure banners
+    ├── actions.rs    the Save, Apply and Cancel bar
+    ├── window.rs     view switcher, banners and the saved message
     ├── scanner.rs    scans the library and saves its settings
     ├── thumbnails.rs loads thumbnails in the background
     └── library.rs, preview.rs, settings.rs    one per view

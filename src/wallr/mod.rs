@@ -14,7 +14,7 @@ pub(crate) use client::Client;
 pub(crate) use client::fake::serve;
 
 use crate::error::{Error, Result};
-use crate::state::{Displayed, Format, Report, Settings, Target, Version};
+use crate::state::{Displayed, Report, Settings, Target, Version};
 
 /// The oldest release with every command wallr-ui sends.
 const MINIMUM_VERSION: Version = Version {
@@ -124,11 +124,7 @@ fn display(client: &Client, settings: &Settings, theme: bool) -> Result<()> {
     let Some(wallpaper) = settings.wallpaper.as_deref() else {
         return Ok(());
     };
-    // wallr keeps the limit with the monitor, so an image must not carry the one
-    // chosen for a video.
-    let fps = settings
-        .fps
-        .filter(|_| Format::of(wallpaper).is_some_and(Format::is_video));
+    let fps = settings.video_fps();
     let to = |monitor| client.preview(wallpaper, monitor, settings.scaling, fps, !theme);
     match &settings.target {
         Target::AllMonitors => to(None),

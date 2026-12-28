@@ -1,17 +1,20 @@
-//! The only module that will read or write wallr's configuration file,
+//! The only module that reads or writes wallr's configuration file,
 //! `~/.config/wallr/config.yaml`.
 //!
-//! It only reads for now; saving is issue #8. It is kept apart from
-//! [`crate::wallr`] because saving is a separate, explicit action: nothing that
-//! talks to the daemon may write the file.
+//! It is kept apart from [`crate::wallr`] because saving is a separate,
+//! explicit action: nothing that talks to the daemon may write the file.
 
 use std::ffi::OsString;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use noyalib::Value;
+use noyalib::cst::parse_document;
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
+use crate::files;
+use crate::state::Settings;
 
 /// The settings wallr-ui reads. Unknown ones are ignored, so that a setting
 /// added by a new wallr release does not break wallr-ui.
@@ -54,6 +57,110 @@ pub(crate) fn daemon_socket(var: &dyn Fn(&str) -> Option<OsString>) -> Result<Op
         .and_then(|daemon| daemon.socket))
 }
 
+/// Write `settings` to wallr's file, leaving everything else in it as it was,
+/// comments included. Blocking.
+///
+/// `wallpaper.monitors` is not touched: per-monitor wallpapers are issue #9.
+pub(crate) fn save(settings: &Settings, var: &dyn Fn(&str) -> Option<OsString>) -> Result<()> {
+    let Some(wallpaper) = settings.wallpaper.as_deref() else {
+        return Ok(());
+    };
+    let wallpaper = savable(wallpaper)?;
+    let path = config_path(var).ok_or(Error::NoConfigPath)?;
+    let shown = || path.display().to_string();
+    // Read again at every save, so that changes made since are kept.
+    let content = match std::fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(source) => {
+            return Err(Error::Io {
+                path: shown(),
+                source,
+            });
+        }
+    };
+    // Rewriting a file that wallr cannot read would hide the user's mistake.
+    noyalib::from_str::<Option<Value>>(&content).map_err(|source| Error::InvalidConfig {
+        path: shown(),
+        source,
+    })?;
+
+    let mut values = vec![
+        ("wallpaper", "default", Value::from(wallpaper)),
+        (
+            "wallpaper",
+            "mode",
+            Value::from(settings.scaling.wallr_name()),
+        ),
+    ];
+    if let Some(fps) = settings.video_fps() {
+        values.push(("daemon", "max_fps", Value::from(i64::from(fps))));
+    }
+    let edited = edit(&content, &values).map_err(|source| Error::ConfigNotEditable {
+        path: shown(),
+        source,
+    })?;
+    files::replace(&path, edited.as_bytes()).map_err(|source| Error::ConfigNotSaved {
+        path: shown(),
+        source,
+    })
+}
+
+/// wallr expands `$NAME` and `${NAME}` in the paths of its file, and has no way
+/// to escape them.
+fn savable(wallpaper: &Path) -> Result<&str> {
+    let expanded = |text: &str| {
+        text.split('$').skip(1).any(|after| {
+            after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '{')
+        })
+    };
+    wallpaper
+        .to_str()
+        .filter(|text| !expanded(text))
+        .ok_or_else(|| Error::UnsavableWallpaper {
+            path: wallpaper.display().to_string(),
+        })
+}
+
+/// Set each `section.key` of `values` in the YAML `content`.
+fn edit(content: &str, values: &[(&str, &str, Value)]) -> noyalib::Result<String> {
+    let mut document = parse_document(content)?;
+    let newline = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    for (section, key, value) in values {
+        let empty = matches!(document.as_value().get(*section), Some(Value::Null));
+        match document.key_span(section) {
+            // A section whose keys are all commented out, which `set_path`
+            // cannot fill. The key goes on the line below the section's name,
+            // and a spelled out `null` then fails to parse, changing nothing.
+            Some((_, end)) if empty => {
+                let source = document.source();
+                let next = source[end..].find('\n').map(|offset| end + offset + 1);
+                let at = next.unwrap_or(source.len());
+                let separator = if next.is_some() { "" } else { newline };
+                // Lined up with the comments of the section, when it has some.
+                let indent = source[at..]
+                    .lines()
+                    .map(|line| (line, line.trim_start()))
+                    .take_while(|(_, text)| text.is_empty() || text.starts_with('#'))
+                    .find_map(|(line, text)| {
+                        let width = line.len() - text.len();
+                        (width > 0 && !text.is_empty()).then(|| &line[..width])
+                    })
+                    .unwrap_or("  ");
+                let value = noyalib::to_string(value)?;
+                let line = format!("{separator}{indent}{key}: {}{newline}", value.trim_end());
+                document.replace_span(at, at, &line)?;
+            }
+            _ => document.set_path(&format!("{section}.{key}"), value)?,
+        }
+    }
+    Ok(document.to_string())
+}
+
 /// Where wallr looks for its file, in wallr's order of precedence.
 fn config_path(var: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     if let Some(path) = var("WALLR_CONFIG") {
@@ -71,6 +178,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::state::ScalingMode;
 
     fn read(content: &str) -> Result<Option<String>> {
         let dir = tempfile::tempdir().unwrap();
@@ -119,5 +227,211 @@ mod tests {
         let path = config_path(&|name| set.contains(&name).then(|| format!("/{name}").into()));
 
         assert_eq!(path, Some(PathBuf::from(expected)));
+    }
+
+    fn video(wallpaper: &str) -> Settings {
+        Settings {
+            wallpaper: Some(wallpaper.into()),
+            scaling: ScalingMode::Fit,
+            fps: Some(24),
+            ..Settings::default()
+        }
+    }
+
+    /// The file after saving `settings` over `content`.
+    fn saved(content: Option<&str>, settings: &Settings) -> (Result<()>, Option<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wallr/config.yaml");
+        if let Some(content) = content {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, content).unwrap();
+        }
+        let result = save(settings, &|name| {
+            (name == "XDG_CONFIG_HOME").then(|| dir.path().into())
+        });
+        (result, std::fs::read_to_string(&path).ok())
+    }
+
+    /// What wallr would read back.
+    fn values(content: &str) -> (Option<String>, Option<String>, Option<u64>) {
+        let value: Value = noyalib::from_str(content).unwrap();
+        let text = |key: &str| value["wallpaper"][key].as_str().map(str::to_owned);
+        (
+            text("default"),
+            text("mode"),
+            value["daemon"]["max_fps"].as_u64(),
+        )
+    }
+
+    #[rstest]
+    #[case::no_file(None)]
+    #[case::empty(Some(""))]
+    #[case::comments_only(Some("# mine\n"))]
+    #[case::other_sections(Some("reload:\n  - pkill -USR1 kitty\n"))]
+    #[case::empty_sections(Some("wallpaper:\ndaemon:\n"))]
+    #[case::commented_out_section(Some(
+        "wallpaper:\n  # default: a.png\ndaemon:\n  socket: /tmp/s\n"
+    ))]
+    #[case::existing_values(Some(
+        "wallpaper:\n  default: ~/a.png\n  mode: tile\ndaemon:\n  max_fps: 60\n"
+    ))]
+    #[case::section_without_a_newline(Some("wallpaper:"))]
+    #[case::null_value(Some("wallpaper:\n  default: null\ndaemon:\n  max_fps:\n"))]
+    fn saved_settings_are_read_back(#[case] content: Option<&str>) {
+        let (result, file) = saved(content, &video("/walls/a #1: b.mp4"));
+
+        result.unwrap();
+        assert_eq!(
+            values(&file.unwrap()),
+            (
+                Some("/walls/a #1: b.mp4".into()),
+                Some("fit".into()),
+                Some(24)
+            )
+        );
+    }
+
+    #[test]
+    fn everything_else_is_kept_as_written() {
+        let content = "# my setup\nwallpaper:\n  default: a.png # the old one\n  mute: true\n  monitors:\n    - name: DP-1\n      file: b.png\n\nhooks:\n  after: [\"notify-send done\"]\n";
+
+        let (result, file) = saved(Some(content), &video("/walls/c.png"));
+
+        result.unwrap();
+        let file = file.unwrap();
+        for kept in [
+            "# my setup\n",
+            "# the old one",
+            "  mute: true\n",
+            "    - name: DP-1\n      file: b.png\n",
+            "\nhooks:\n  after: [\"notify-send done\"]\n",
+        ] {
+            assert!(file.contains(kept), "{kept:?} is missing from:\n{file}");
+        }
+    }
+
+    #[rstest]
+    #[case::spacing_and_comments(
+        "# top\n\nwallpaper:\n    # about\n    default:    a.png   # trailing\n\n    mode: tile\n\ndaemon:\n    max_fps: 60 # cap\n",
+        "# top\n\nwallpaper:\n    # about\n    default:    /w.mp4   # trailing\n\n    mode: fit\n\ndaemon:\n    max_fps: 24 # cap\n"
+    )]
+    #[case::quotes(
+        "wallpaper:\n  default: \"a.png\"\n  mode: 'tile'\ndaemon:\n  max_fps: 60\n",
+        "wallpaper:\n  default: \"/w.mp4\"\n  mode: 'fit'\ndaemon:\n  max_fps: 24\n"
+    )]
+    #[case::empty_section_with_comments(
+        "wallpaper:\n    # mode: tile\ndaemon:\n    max_fps: 60\n",
+        "wallpaper:\n    default: /w.mp4\n    mode: fit\n    # mode: tile\ndaemon:\n    max_fps: 24\n"
+    )]
+    #[case::windows_line_endings(
+        "wallpaper:\r\ndaemon:\r\n  socket: /s\r\n",
+        "wallpaper:\r\n  default: /w.mp4\r\n  mode: fit\r\ndaemon:\r\n  socket: /s\r\n  max_fps: 24\r\n"
+    )]
+    fn only_the_saved_values_change(#[case] content: &str, #[case] expected: &str) {
+        let (result, file) = saved(Some(content), &video("/w.mp4"));
+
+        result.unwrap();
+        assert_eq!(file.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn an_image_leaves_the_frame_rate_limit_alone() {
+        let (result, file) = saved(Some("daemon:\n  max_fps: 60\n"), &video("/walls/a.png"));
+
+        result.unwrap();
+        assert_eq!(values(&file.unwrap()).2, Some(60));
+    }
+
+    #[test]
+    fn a_section_spelled_as_null_is_reported_and_left_alone() {
+        let (result, file) = saved(Some("wallpaper: null\n"), &video("/a.png"));
+
+        assert!(matches!(result, Err(Error::ConfigNotEditable { .. })));
+        assert_eq!(file.as_deref(), Some("wallpaper: null\n"));
+    }
+
+    #[test]
+    fn an_invalid_file_is_not_touched() {
+        let (result, file) = saved(Some("daemon: [unclosed\n"), &video("/a.png"));
+
+        assert!(matches!(result, Err(Error::InvalidConfig { .. })));
+        assert_eq!(file.as_deref(), Some("daemon: [unclosed\n"));
+    }
+
+    #[rstest]
+    #[case::variable("/walls/$HOME.png")]
+    #[case::braced("/walls/${x}.png")]
+    fn a_path_wallr_would_expand_is_refused(#[case] wallpaper: &str) {
+        let (result, file) = saved(None, &video(wallpaper));
+
+        assert!(matches!(result, Err(Error::UnsavableWallpaper { .. })));
+        assert_eq!(file, None);
+    }
+
+    #[test]
+    fn a_dollar_that_wallr_keeps_is_saved() {
+        let (result, _) = saved(None, &video("/walls/100$.png"));
+
+        result.unwrap();
+    }
+
+    #[test]
+    fn a_path_that_is_not_utf8_is_refused() {
+        use std::os::unix::ffi::OsStringExt;
+        let settings = Settings {
+            wallpaper: Some(OsString::from_vec(b"/walls/\xff.png".to_vec()).into()),
+            ..Settings::default()
+        };
+
+        let (result, file) = saved(None, &settings);
+
+        assert!(matches!(result, Err(Error::UnsavableWallpaper { .. })));
+        assert_eq!(file, None);
+    }
+
+    #[test]
+    fn saving_without_a_wallpaper_writes_nothing() {
+        let (result, file) = saved(None, &Settings::default());
+
+        result.unwrap();
+        assert_eq!(file, None);
+    }
+
+    #[test]
+    fn saving_without_a_home_is_reported() {
+        let result = save(&video("/a.png"), &|_| None);
+
+        assert!(matches!(result, Err(Error::NoConfigPath)));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_replaced_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        // The longest file name leaves no room for the temporary one, even for
+        // root, which ignores permissions.
+        let path = dir.path().join("c".repeat(255));
+
+        let result = save(&video("/a.png"), &|name| {
+            (name == "WALLR_CONFIG").then(|| path.clone().into())
+        });
+
+        assert!(matches!(result, Err(Error::ConfigNotSaved { .. })));
+    }
+
+    #[test]
+    fn a_failed_write_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder below a file cannot be created.
+        let file = dir.path().join("file");
+        std::fs::write(&file, "").unwrap();
+
+        let result = save(&video("/a.png"), &|name| {
+            (name == "WALLR_CONFIG").then(|| file.join("config.yaml").into())
+        });
+
+        assert!(matches!(
+            result,
+            Err(Error::Io { .. } | Error::ConfigNotSaved { .. })
+        ));
     }
 }

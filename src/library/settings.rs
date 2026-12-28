@@ -2,12 +2,13 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::files;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Settings {
@@ -48,31 +49,14 @@ impl Settings {
         })
     }
 
-    /// Replace the file in one step, so that a crash never leaves half of it.
     pub(crate) fn save(&self, path: &Path) -> Result<()> {
-        self.write(path).map_err(|source| Error::LibraryNotSaved {
-            path: path.display().to_string(),
-            source,
-        })
-    }
-
-    fn write(&self, path: &Path) -> std::io::Result<()> {
-        // Through a link, as dotfile managers use, rather than replacing it.
-        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        let dir = path.parent().unwrap_or(Path::new("."));
-        std::fs::create_dir_all(dir)?;
-        let temporary = dir.join(format!(".library.json.{}", std::process::id()));
-        let mut file = std::fs::File::create(&temporary)?;
-        let written = serde_json::to_vec_pretty(self)
+        serde_json::to_vec_pretty(self)
             .map_err(std::io::Error::from)
-            .and_then(|content| file.write_all(&content))
-            .and_then(|()| file.sync_all())
-            .and_then(|()| std::fs::rename(&temporary, &path));
-        if written.is_err() {
-            // Best effort: the first error is the one worth reporting.
-            let _ = std::fs::remove_file(&temporary);
-        }
-        written
+            .and_then(|content| files::replace(path, &content))
+            .map_err(|source| Error::LibraryNotSaved {
+                path: path.display().to_string(),
+                source,
+            })
     }
 }
 
@@ -95,19 +79,6 @@ mod tests {
         settings.save(&path).unwrap();
 
         assert_eq!(Settings::load(&path).unwrap(), settings);
-    }
-
-    #[test]
-    fn a_linked_file_stays_a_link() {
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("dotfiles.json");
-        let link = dir.path().join("library.json");
-        std::fs::write(&target, "{}").unwrap();
-        std::os::unix::fs::symlink(&target, &link).unwrap();
-
-        Settings::default().save(&link).unwrap();
-
-        assert!(link.is_symlink());
     }
 
     #[test]

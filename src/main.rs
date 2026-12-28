@@ -11,6 +11,7 @@ use miette::MietteHandlerOpts;
 mod cli;
 mod config;
 mod error;
+mod files;
 mod library;
 mod state;
 #[cfg(test)]

@@ -29,8 +29,7 @@ impl Workflow {
         self.applied.as_ref()
     }
 
-    // The tests use these three, hence `not(test)`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by Save, issue #8"))]
+    #[cfg(test)]
     pub(crate) fn persisted(&self) -> Option<&Settings> {
         self.persisted.as_ref()
     }
@@ -39,8 +38,8 @@ impl Workflow {
         change(&mut self.draft);
     }
 
-    /// Reset the controls after a cancel, to the applied settings, else the
-    /// saved ones, else nothing chosen.
+    /// Reset the controls after a cancel, to the applied settings, else nothing
+    /// chosen. Not to the saved ones, which the monitors may not display.
     ///
     /// Returns whether the controls were reset. `cancelled` is the draft when the user cancelled: an edit made while wallr
     /// was restoring is newer than the cancel, and is kept.
@@ -48,12 +47,7 @@ impl Workflow {
         if self.draft != *cancelled {
             return false;
         }
-        self.draft = self
-            .applied
-            .as_ref()
-            .or(self.persisted.as_ref())
-            .cloned()
-            .unwrap_or_default();
+        self.draft = self.applied.clone().unwrap_or_default();
         true
     }
 
@@ -67,7 +61,6 @@ impl Workflow {
     }
 
     /// Record that `written` reached the configuration file.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by Save, issue #8"))]
     pub(crate) fn confirm_saved(&mut self, written: Settings) {
         self.persisted = Some(written);
     }
@@ -76,7 +69,6 @@ impl Workflow {
         differs(&self.draft, self.applied.as_ref())
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by Save, issue #8"))]
     pub(crate) fn has_unsaved_changes(&self) -> bool {
         differs(&self.draft, self.persisted.as_ref())
     }
@@ -144,14 +136,14 @@ mod tests {
     }
 
     #[test]
-    fn discarding_the_draft_without_an_apply_restores_the_saved_settings() {
+    fn discarding_the_draft_without_an_apply_leaves_nothing_chosen() {
         let mut workflow = Workflow::default();
         workflow.confirm_saved(wallpaper("saved.png"));
         choose(&mut workflow, "draft.png");
 
         workflow.discard_draft(&wallpaper("draft.png"));
 
-        assert_eq!(workflow.draft(), &wallpaper("saved.png"));
+        assert_eq!(workflow.draft(), &Settings::default());
     }
 
     #[test]
