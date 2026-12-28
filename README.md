@@ -35,11 +35,13 @@ It is built on Arch Linux and needs GTK4 and libadwaita installed.
 wallr-ui
 ```
 
-The window has three views: Library, Preview and Settings. If the wallr daemon is not
-running, a banner offers to retry, and Settings shows what to do.
+The window has three views: Library, Preview and Settings. wallr-ui checks the wallr daemon every three seconds.
+If the daemon is not running, or is older than wallr 0.9.0, a banner is shown and Settings explains what to do.
+When the daemon is reachable, Settings shows its version, playback state and last theme warning.
 
-wallr-ui looks for the daemon at `$XDG_RUNTIME_DIR/wallr.sock`. A different
-`daemon.socket` value in wallr's configuration is not read yet.
+wallr-ui looks for the daemon socket where wallr does: `WALLR_SOCKET`, then `daemon.socket` in wallr's
+configuration file, then `$XDG_RUNTIME_DIR/wallr.sock`. If you start the daemon with `wallr -c <path>` and that
+file sets another socket, set `WALLR_CONFIG` or `WALLR_SOCKET` for wallr-ui too.
 
 ## Contributing
 

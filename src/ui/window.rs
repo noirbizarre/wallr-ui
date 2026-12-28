@@ -1,16 +1,16 @@
 //! The main window: navigation between the views, and the connection banner.
 
+use adw::glib;
 use adw::prelude::*;
-use adw::{gio, glib};
-use miette::Diagnostic;
 
+use super::connection::Poller;
 use super::store::Store;
 use super::{library, preview, settings};
 use crate::state::Connection;
-use crate::{error, wallr};
 
 pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     let store = Store::default();
+    let poller = Poller::new(store.clone());
 
     let views = adw::ViewStack::new();
     views.add_titled_with_icon(
@@ -41,7 +41,7 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
 
     let content = adw::ToolbarView::new();
     content.add_top_bar(&header);
-    content.add_top_bar(&banner(&store));
+    content.add_top_bar(&banner(&store, &poller));
     content.set_content(Some(&views));
     content.add_bottom_bar(&bottom_switcher);
 
@@ -70,61 +70,32 @@ pub(crate) fn build(app: &adw::Application) -> adw::ApplicationWindow {
     );
     window.add_breakpoint(narrow);
 
-    check_connection(&store);
+    poller.follow(&window);
     window
 }
 
-/// Shown above every view while wallr cannot be reached.
-fn banner(store: &Store) -> adw::Banner {
-    let banner = adw::Banner::builder()
-        .title("The wallr daemon is not available")
-        .button_label("Retry")
-        .build();
+/// Shown above every view while wallr cannot be used.
+fn banner(store: &Store, poller: &Poller) -> adw::Banner {
+    let banner = adw::Banner::builder().button_label("Retry").build();
     banner.connect_button_clicked(glib::clone!(
         #[strong]
-        store,
-        move |_| check_connection(&store)
+        poller,
+        move |_| poller.retry()
     ));
     store.subscribe(glib::clone!(
         #[weak]
         banner,
         move |state| {
-            banner.set_revealed(matches!(state.connection, Connection::Unavailable { .. }));
+            let title = match state.connection {
+                Connection::Unavailable { .. } => Some("The wallr daemon is not available"),
+                Connection::Incompatible { .. } => Some("The wallr daemon is too old"),
+                Connection::Checking | Connection::Reachable => None,
+            };
+            if let Some(title) = title {
+                banner.set_title(title);
+            }
+            banner.set_revealed(title.is_some());
         }
     ));
     banner
-}
-
-/// Check the daemon on a worker thread, so a stuck socket never freezes the
-/// window.
-fn check_connection(store: &Store) {
-    store.update(|state| state.connection = Connection::Checking);
-    let store = store.clone();
-    glib::spawn_future_local(async move {
-        let connection = match gio::spawn_blocking(wallr::check).await {
-            Ok(Ok(())) => Connection::Reachable,
-            Ok(Err(error)) => unavailable(&error),
-            // The worker panicked; the panic hook has already reported it.
-            Err(_) => Connection::Unavailable {
-                reason: "The connection check crashed".into(),
-                help: "Retry, and report the problem if it happens again.".into(),
-            },
-        };
-        store.update(|state| state.connection = connection);
-    });
-}
-
-/// Flatten an error into what a view can show: what failed and what to do.
-fn unavailable(error: &error::Error) -> Connection {
-    let reason = match std::error::Error::source(error) {
-        Some(source) => format!("{error}: {source}"),
-        None => error.to_string(),
-    };
-    Connection::Unavailable {
-        reason,
-        help: error
-            .help()
-            .map(|help| help.to_string())
-            .unwrap_or_default(),
-    }
 }

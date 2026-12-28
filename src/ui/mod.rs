@@ -3,6 +3,7 @@
 //! Views render [`crate::state::AppState`] from the [`store::Store`] and never
 //! open sockets or files themselves.
 
+mod connection;
 mod library;
 mod preview;
 mod settings;
