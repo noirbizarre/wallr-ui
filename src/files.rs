@@ -1,7 +1,15 @@
 //! Replaces the files wallr-ui writes without ever leaving half of one.
 
+use std::ffi::OsString;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Where wallr-ui's own files go. A relative value is ignored, as the XDG
+/// specification asks. `var` looks up an environment variable.
+pub(crate) fn config_dir(var: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let absolute = |name| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))
+}
 
 /// Replace the content of `path` in one step, so that a crash never leaves a
 /// truncated file.

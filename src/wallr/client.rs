@@ -34,6 +34,10 @@ impl Client {
         })
     }
 
+    pub(super) fn socket(&self) -> &Path {
+        &self.socket
+    }
+
     pub(super) fn status(&self) -> Result<Status> {
         protocol::status(&self.query(&Command::Status)?)
     }

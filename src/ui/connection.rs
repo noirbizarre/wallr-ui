@@ -61,8 +61,13 @@ impl Poller {
         // On a worker thread, so a stuck socket never freezes the window.
         let result = gio::spawn_blocking(wallr::poll).await;
         self.store.update(|state| match result {
-            Ok(Ok(report)) => state.daemon_answered(report),
-            Ok(Err(error)) => failed(state, &error),
+            Ok(poll) => {
+                state.socket = poll.socket;
+                match poll.report {
+                    Ok(report) => state.daemon_answered(report),
+                    Err(error) => failed(state, &error),
+                }
+            }
             // The worker panicked; the panic hook has already reported it.
             Err(_) => state.daemon_lost(
                 "The connection check crashed".into(),

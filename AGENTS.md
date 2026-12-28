@@ -24,7 +24,7 @@ checks is a comment, and it will be violated.
 1. **`state/` uses no GTK, files or sockets** — enforced by `tests/architecture.rs`.
 2. **Only `wallr/` opens the daemon socket, and it writes no files** — enforced by
    `tests/architecture.rs`.
-3. **`config/` and `library/` use no GTK or sockets** — enforced by `tests/architecture.rs`.
+3. **`config/`, `library/` and `preferences/` use no GTK or sockets** — enforced by `tests/architecture.rs`.
 4. **Views do no file or socket access** — enforced by `tests/architecture.rs`.
 5. **Applying never marks settings as saved, and saving never marks them as
    applied** — enforced by the tests in `src/state/workflow.rs`.
@@ -44,6 +44,7 @@ src/
 │   ├── effects.rs    image effects, saved and edited
 │   ├── library.rs    wallpapers, filtering, favourites
 │   ├── plan.rs       which requests preview, apply or cancel a choice
+│   ├── preferences.rs wallr-ui's own preferences
 │   ├── preview.rs    requests to the monitors, and what they replaced
 │   ├── save.rs       where saving stands
 │   ├── settings.rs   the choice for all monitors and for each one
@@ -55,6 +56,7 @@ src/
 │   ├── protocol.rs   commands and answer readers
 │   └── socket.rs     where the socket is
 ├── config/           reads and saves wallr's configuration file, lists its shaders
+├── preferences/      reads and saves wallr-ui/preferences.json
 ├── library/          the wallpaper files
 │   ├── scan.rs       finds them in the folders
 │   ├── thumbnail.rs  reduced copies of the images
@@ -67,6 +69,7 @@ src/
     ├── actions.rs    the Save, Apply and Cancel bar
     ├── window.rs     view switcher, banners and the saved message
     ├── monitors.rs   the monitors to choose for
+    ├── preferences.rs loads and saves preferences, applies the color scheme
     ├── transition.rs, effects.rs        sections of the Preview view
     ├── scanner.rs    scans the library and saves its settings
     ├── thumbnails.rs loads thumbnails in the background

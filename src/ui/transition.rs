@@ -9,17 +9,10 @@ use adw::{gio, glib, gtk};
 use super::previewer::transmit;
 use super::store::Store;
 use crate::state::{
-    AppState, BUILT_IN, Direction, Easing, MAX_DURATION_MS, Parameter, Playback, Transition,
-    Version,
+    AppState, BUILT_IN, CUSTOM_TRANSITIONS_SINCE, Direction, Easing, MAX_DURATION_MS, Parameter,
+    Playback, Transition,
 };
 use crate::{config, wallr};
-
-/// The release that added shader files as transitions.
-const CUSTOM_SINCE: Version = Version {
-    major: 0,
-    minor: 13,
-    patch: 0,
-};
 
 const UNSAVED: &str = "Not saved: wallr's configuration has no transition setting";
 
@@ -204,7 +197,10 @@ fn change(store: &Store, change: impl FnOnce(&mut Transition)) {
 
 /// Show the transitions that the daemon can play, and select the draft's.
 fn list(effect: &adw::ComboRow, state: &AppState) {
-    let supported = state.daemon.version.is_none_or(|v| v >= CUSTOM_SINCE);
+    let supported = state
+        .daemon
+        .version
+        .is_none_or(|v| v >= CUSTOM_TRANSITIONS_SINCE);
     let custom = state.custom_transitions.iter().filter(|_| supported);
     let names: Vec<_> = BUILT_IN
         .iter()

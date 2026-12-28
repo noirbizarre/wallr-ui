@@ -42,6 +42,45 @@ pub(crate) enum Error {
         source: std::io::Error,
     },
 
+    /// No daemon socket, and no `wallr` command to start a daemon with.
+    #[error("cannot reach the wallr daemon at `{path}`, and there is no `wallr` command in PATH")]
+    #[diagnostic(
+        code(wallr_ui::wallr::not_installed),
+        help("Install wallr, or if it is installed elsewhere, run `wallr daemon` from there.")
+    )]
+    NotInstalled {
+        /// The socket that was tried.
+        path: String,
+    },
+
+    /// The file holding wallr-ui's preferences is not valid.
+    #[error("cannot read the preferences `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::preferences::invalid),
+        help("Fix or delete the file, then restart wallr-ui. It is not changed until then.")
+    )]
+    InvalidPreferences {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        source: serde_json::Error,
+    },
+
+    /// The preferences could not be written.
+    #[error("cannot save the preferences `{path}`")]
+    #[diagnostic(
+        code(wallr_ui::preferences::not_saved),
+        help("Check that you can write to this file and that the disk is not full.")
+    )]
+    PreferencesNotSaved {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+
     /// wallr's configuration file is not valid YAML, or `daemon.socket` is
     /// not a string.
     #[error("cannot read the wallr configuration `{path}`")]
@@ -272,7 +311,7 @@ pub(crate) enum Error {
     },
 
     /// There is nowhere to keep the library settings.
-    #[error("neither XDG_CONFIG_HOME nor HOME is set, so folders and favourites cannot be saved")]
+    #[error("neither XDG_CONFIG_HOME nor HOME is set, so wallr-ui cannot save its own files")]
     #[diagnostic(
         code(wallr_ui::library::no_config_dir),
         help("Start wallr-ui from your desktop session, or set HOME.")
