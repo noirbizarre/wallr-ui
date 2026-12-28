@@ -16,8 +16,8 @@
 ---
 
 A GTK4 and libadwaita user interface for [wallr](https://github.com/programmersd21/wallr),
-an animated wallpaper engine for Wayland. It is in early development: you can browse your wallpapers
-and preview them on your monitors, but you cannot undo a preview or save it to wallr's configuration yet.
+an animated wallpaper engine for Wayland. It is in early development: you can browse your wallpapers,
+preview them on your monitors, then apply or cancel the preview. You cannot save to wallr's configuration yet.
 
 ## Installation
 
@@ -74,11 +74,25 @@ wallr records each preview like a permanent change
 - every wallpaper you try stays in the wallpaper history,
 - your wallr hooks and reload commands run each time.
 
-You cannot undo a preview from wallr-ui yet ([#7](https://github.com/noirbizarre/wallr-ui/issues/7)). The Preview view
-lists the wallpaper each monitor had before your first preview, so that you can select it again.
+## Apply and Cancel
 
-If a preview fails, a banner gives the reason and a Retry button, and your choices are kept. While the wallr daemon is
-not available, you can keep editing, and the preview is sent when the daemon is back.
+While your choice differs from what you last applied, a bar at the bottom of every view offers Apply and Cancel.
+
+- Apply keeps what you chose and generates its theme. wallr has no apply command, so wallr-ui sends the wallpaper
+  again, which runs your hooks and reload commands a second time and restarts a video. wallr's configuration file is
+  not changed.
+- Cancel brings back what you last applied, and resets the controls to match.
+- If you have not applied anything since opening wallr-ui, Cancel gives each monitor the wallpaper it had before your
+  first preview, and leaves no wallpaper selected. These wallpapers come back with Fill scaling and wallr's frame rate
+  ([details](docs/wallr-gaps.md#no-command-returns-the-scaling-mode-or-frame-rate-in-use)). The Preview view lists
+  them.
+- Cancel is not available when wallr's history does not say what was displayed
+  ([details](docs/wallr-gaps.md#no-command-returns-the-wallpaper-each-monitor-displays)).
+
+If a preview, Apply or Cancel fails, a banner gives the reason and a Retry button, and your choices are kept. While the
+wallr daemon is not available, you can keep editing, and the preview is sent when the daemon is back.
+
+Closing wallr-ui leaves an unapplied preview on your monitors.
 
 ## Contributing
 

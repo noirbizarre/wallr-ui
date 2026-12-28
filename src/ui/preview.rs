@@ -10,7 +10,7 @@ use adw::{glib, gtk};
 
 use super::store::Store;
 use super::thumbnails;
-use crate::state::{AppState, Connection, Format, ScalingMode};
+use crate::state::{Action, AppState, Connection, Format, ScalingMode};
 
 /// Large enough for the whole window.
 const SIZE: u32 = 1600;
@@ -176,16 +176,22 @@ fn controls(store: &Store) -> gtk::Box {
 
 fn describe(state: &AppState) -> &'static str {
     let preview = &state.preview;
-    if preview.is_sending() {
-        "Sending to the monitors…"
-    } else if state.connection != Connection::Reachable {
-        "Not applied. The preview waits for the wallr daemon."
-    } else if preview.problem().is_some() {
-        "Not applied. The preview failed."
-    } else if preview.shows(state.workflow.draft()) {
-        "Previewed on the monitors. Not applied."
-    } else {
-        "Not applied."
+    let draft = state.workflow.draft();
+    match preview.running() {
+        Some(Action::Preview) => "Sending to the monitors…",
+        Some(Action::Apply) => "Applying…",
+        Some(Action::Cancel) => "Restoring the previous wallpapers…",
+        None if !state.workflow.has_unapplied_changes() => "Applied.",
+        None if state.connection != Connection::Reachable => {
+            "Not applied. The preview waits for the wallr daemon."
+        }
+        None => match preview.problem() {
+            Some((Action::Preview, _)) => "Not applied. The preview failed.",
+            Some((Action::Apply, _)) => "Not applied. Apply failed.",
+            Some((Action::Cancel, _)) => "Not applied. Cancel failed.",
+            None if preview.shows(draft) => "Previewed on the monitors. Not applied.",
+            None => "Not applied.",
+        },
     }
 }
 
@@ -202,5 +208,8 @@ fn describe_previous(state: &AppState) -> Option<String> {
             format!("{monitor}: {}", name.to_string_lossy())
         })
         .collect();
-    Some(format!("Before the preview\n{}", lines.join("\n")))
+    Some(format!(
+        "Before the preview\n{}\nCancel restores them with Fill scaling and wallr's frame rate.",
+        lines.join("\n")
+    ))
 }

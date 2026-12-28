@@ -29,46 +29,95 @@ pub(crate) fn poll() -> Result<Report> {
     report(&Client::discover(&var)?)
 }
 
-/// What one preview attempt led to.
-pub(crate) struct Previewed {
+/// What one request to change the monitors led to.
+pub(crate) struct Outcome {
     /// What was displayed before, when it was asked for and could be read.
     pub(crate) previous: Option<Displayed>,
+    /// Whether the monitors changed, or may have.
+    pub(crate) changed: bool,
     pub(crate) result: Result<()>,
+}
+
+impl Outcome {
+    fn unsent(error: Error) -> Self {
+        Self {
+            previous: None,
+            changed: false,
+            result: Err(error),
+        }
+    }
 }
 
 /// Display `settings` on the monitors. Blocking, like [`poll`].
 ///
 /// `read_previous` asks what the preview replaces, which only this moment can
 /// tell: wallr records a preview as the current wallpaper.
-pub(crate) fn preview(settings: &Settings, read_previous: bool) -> Previewed {
+pub(crate) fn preview(settings: &Settings, read_previous: bool) -> Outcome {
+    with_client(|client| send(client, settings, read_previous, false))
+}
+
+/// Keep `settings`. wallr has no apply command, so this sends them again, this
+/// time generating the theme. Blocking.
+pub(crate) fn apply(settings: &Settings, read_previous: bool) -> Outcome {
+    with_client(|client| send(client, settings, read_previous, true))
+}
+
+/// Bring back what was displayed before. Blocking.
+pub(crate) fn restore(restore: &[Settings]) -> Outcome {
+    with_client(|client| send_all(client, restore))
+}
+
+fn with_client(request: impl FnOnce(&Client) -> Outcome) -> Outcome {
     let var = |name: &str| std::env::var_os(name);
     match Client::discover(&var) {
-        Ok(client) => send(&client, settings, read_previous),
-        Err(error) => Previewed {
-            previous: None,
-            result: Err(error),
-        },
+        Ok(client) => request(&client),
+        Err(error) => Outcome::unsent(error),
     }
 }
 
-fn send(client: &Client, settings: &Settings, read_previous: bool) -> Previewed {
+fn send(client: &Client, settings: &Settings, read_previous: bool, theme: bool) -> Outcome {
     let previous = match read_previous.then(|| client.last_wallpapers()).transpose() {
         Ok(previous) => previous,
         // Sending anyway would lose what Cancel has to bring back.
-        Err(error) => {
-            return Previewed {
-                previous: None,
-                result: Err(error),
-            };
-        }
+        Err(error) => return Outcome::unsent(error),
     };
-    Previewed {
+    let result = display(client, settings, theme);
+    Outcome {
         previous,
-        result: display(client, settings),
+        changed: may_have_changed(&result),
+        result,
     }
 }
 
-fn display(client: &Client, settings: &Settings) -> Result<()> {
+/// Every monitor is tried, so that one failure does not leave the others with
+/// the cancelled wallpaper. The first error is reported.
+fn send_all(client: &Client, restore: &[Settings]) -> Outcome {
+    let mut outcome = Outcome {
+        previous: None,
+        changed: false,
+        result: Ok(()),
+    };
+    for settings in restore {
+        // Without a theme: the previews did not replace it.
+        let result = display(client, settings, false);
+        outcome.changed |= may_have_changed(&result);
+        outcome.result = outcome.result.and(result);
+    }
+    outcome
+}
+
+/// wallr refuses most requests before touching a monitor. A render failure and
+/// a lost answer can happen after some monitors have changed.
+fn may_have_changed(result: &Result<()>) -> bool {
+    match result {
+        Ok(()) => true,
+        Err(Error::Rejected { message, .. }) => message.starts_with("render failed"),
+        Err(Error::Timeout { .. } | Error::ConnectionLost { .. }) => true,
+        Err(_) => false,
+    }
+}
+
+fn display(client: &Client, settings: &Settings, theme: bool) -> Result<()> {
     let Some(wallpaper) = settings.wallpaper.as_deref() else {
         return Ok(());
     };
@@ -77,8 +126,7 @@ fn display(client: &Client, settings: &Settings) -> Result<()> {
     let fps = settings
         .fps
         .filter(|_| Format::of(wallpaper).is_some_and(Format::is_video));
-    // Theme generation is left to Apply: it is slow and changes other programs.
-    let to = |monitor| client.preview(wallpaper, monitor, settings.scaling, fps, true);
+    let to = |monitor| client.preview(wallpaper, monitor, settings.scaling, fps, !theme);
     match &settings.target {
         Target::AllMonitors => to(None),
         Target::Monitors(names) => names.iter().try_for_each(|name| to(Some(name.as_str()))),
@@ -199,7 +247,7 @@ mod tests {
     fn the_previous_wallpapers_are_read_before_the_preview_is_sent() {
         let (daemon, requests) = recording(accepting);
 
-        let previewed = send(&daemon.client(), &chosen("/walls/a.mp4"), true);
+        let previewed = send(&daemon.client(), &chosen("/walls/a.mp4"), true, false);
 
         assert!(previewed.result.is_ok());
         assert_eq!(
@@ -222,7 +270,7 @@ mod tests {
     fn an_image_is_sent_without_a_frame_rate() {
         let (daemon, requests) = recording(accepting);
 
-        send(&daemon.client(), &chosen("/walls/a.jpg"), false);
+        send(&daemon.client(), &chosen("/walls/a.jpg"), false, false);
 
         let requests = requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
@@ -237,7 +285,7 @@ mod tests {
             ..chosen("/walls/a.jpg")
         };
 
-        send(&daemon.client(), &settings, false);
+        send(&daemon.client(), &settings, false, false);
 
         let requests = requests.lock().unwrap();
         assert!(requests[0].contains(r#""monitor":"DP-1""#));
@@ -249,11 +297,51 @@ mod tests {
         let (daemon, requests) =
             recording(|_| r#"{"success":false,"message":"failed to read history"}"#.to_owned());
 
-        let previewed = send(&daemon.client(), &chosen("/walls/a.jpg"), true);
+        let previewed = send(&daemon.client(), &chosen("/walls/a.jpg"), true, false);
 
         assert!(previewed.result.is_err());
         assert_eq!(previewed.previous, None);
         assert_eq!(requests.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn applying_generates_the_theme() {
+        let (daemon, requests) = recording(accepting);
+
+        send(&daemon.client(), &chosen("/walls/a.jpg"), false, true);
+
+        assert!(requests.lock().unwrap()[0].contains(r#""no_theme":false"#));
+    }
+
+    #[test]
+    fn a_failed_restore_still_tries_the_other_monitors() {
+        let (daemon, requests) = recording(|request| {
+            if request.contains("DP-1") {
+                r#"{"success":false,"message":"file not found"}"#.to_owned()
+            } else {
+                r#"{"success":true,"message":null}"#.to_owned()
+            }
+        });
+        let on = |monitor: &str| Settings {
+            target: Target::Monitors([monitor.to_owned()].into()),
+            ..chosen("/walls/a.jpg")
+        };
+
+        let outcome = send_all(&daemon.client(), &[on("DP-1"), on("DP-2")]);
+
+        assert!(outcome.result.is_err());
+        assert!(outcome.changed);
+        assert_eq!(requests.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_refused_preview_changes_nothing() {
+        let (daemon, _) =
+            recording(|_| r#"{"success":false,"message":"daemon is paused"}"#.to_owned());
+
+        let outcome = send(&daemon.client(), &chosen("/walls/a.jpg"), false, false);
+
+        assert!(!outcome.changed);
     }
 
     #[test]

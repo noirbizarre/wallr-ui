@@ -1,4 +1,4 @@
-//! What is being previewed on the monitors, and what to send next.
+//! What has been sent to the monitors, and what to send next.
 
 use std::path::PathBuf;
 
@@ -8,16 +8,27 @@ use super::settings::Settings;
 /// The wallpaper of each monitor, by monitor name.
 pub(crate) type Displayed = Vec<(String, PathBuf)>;
 
-/// The previews sent to wallr.
+/// What a request to wallr is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Action {
+    Preview,
+    Apply,
+    Cancel,
+}
+
+/// The requests that change what the monitors display.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Preview {
-    sending: bool,
+    running: Option<Action>,
     /// The last settings sent, whether wallr accepted them or not: each attempt
     /// runs the user's hooks, so a rejected one is not repeated on its own.
     attempted: Option<Settings>,
-    problem: Option<Problem>,
-    /// `None` until read. Cancel (issue #7) has to send these again.
+    problem: Option<(Action, Problem)>,
+    /// What the monitors displayed before the first preview since the last
+    /// apply or cancel. `None` until read.
     previous: Option<Displayed>,
+    /// Whether the monitors may differ from what they displayed then.
+    changed: bool,
 }
 
 impl Preview {
@@ -25,59 +36,103 @@ impl Preview {
     ///
     /// One request at a time, so that a slow one cannot land after a newer one.
     pub(super) fn next<'a>(&self, draft: &'a Settings) -> Option<&'a Settings> {
-        let wanted =
-            !self.sending && draft.wallpaper.is_some() && self.attempted.as_ref() != Some(draft);
+        let wanted = self.running.is_none()
+            && draft.wallpaper.is_some()
+            && self.attempted.as_ref() != Some(draft);
         wanted.then_some(draft)
     }
 
     pub(crate) fn begin(&mut self, settings: Settings) {
-        self.sending = true;
+        self.running = Some(Action::Preview);
         self.problem = None;
         self.attempted = Some(settings);
     }
 
+    /// Apply sends the draft, which must then not be previewed again.
+    pub(super) fn begin_apply(&mut self, settings: Settings) {
+        self.begin(settings);
+        self.running = Some(Action::Apply);
+    }
+
+    pub(super) fn begin_cancel(&mut self) {
+        self.running = Some(Action::Cancel);
+        self.problem = None;
+    }
+
     pub(crate) fn succeeded(&mut self) {
-        self.sending = false;
+        self.running = None;
     }
 
     pub(crate) fn failed(&mut self, problem: Problem) {
-        self.sending = false;
-        self.problem = Some(problem);
+        let action = self.running.take().unwrap_or(Action::Preview);
+        self.problem = Some((action, problem));
     }
 
-    /// Nothing reached wallr, so the same settings are still to be sent.
-    pub(crate) fn not_sent(&mut self) {
-        self.sending = false;
-        self.attempted = None;
+    /// Nothing reached wallr. A preview is simply still to be sent, but the user
+    /// must be told that the apply or cancel they asked for did not happen.
+    pub(crate) fn not_sent(&mut self, problem: Problem) {
+        if self.running == Some(Action::Preview) {
+            self.running = None;
+            self.attempted = None;
+        } else {
+            self.failed(problem);
+        }
     }
 
-    /// Send again, at the user's request.
+    /// Send the preview again, at the user's request.
     pub(crate) fn retry(&mut self) {
         self.problem = None;
         self.attempted = None;
     }
 
-    /// Keep only the first answer: a later one would name a previewed
-    /// wallpaper.
+    /// Start over from what the monitors now display: `shown`, after an apply or
+    /// a cancel.
+    pub(super) fn settle(&mut self, shown: Option<Settings>) {
+        *self = Self {
+            attempted: shown,
+            ..Self::default()
+        };
+    }
+
+    /// A request changed, or may have changed, what the monitors display.
+    pub(crate) fn mark_changed(&mut self) {
+        self.changed = true;
+    }
+
+    pub(crate) fn has_changed_monitors(&self) -> bool {
+        self.changed
+    }
+
+    /// Whether what the monitors display still has to be read. Once a preview
+    /// has changed them, reading again would name a previewed wallpaper.
+    pub(super) fn needs_previous(&self) -> bool {
+        !self.changed || self.previous.is_none()
+    }
+
     pub(crate) fn remember_previous(&mut self, displayed: Displayed) {
-        self.previous.get_or_insert(displayed);
+        self.previous = Some(displayed);
     }
 
     pub(crate) fn previous(&self) -> Option<&Displayed> {
         self.previous.as_ref()
     }
 
-    pub(crate) fn is_sending(&self) -> bool {
-        self.sending
+    pub(crate) fn running(&self) -> Option<Action> {
+        self.running
     }
 
     /// Whether wallr accepted exactly these settings last.
     pub(crate) fn shows(&self, settings: &Settings) -> bool {
-        !self.sending && self.problem.is_none() && self.attempted.as_ref() == Some(settings)
+        self.running.is_none()
+            && self.problem.is_none()
+            && self.attempted.as_ref() == Some(settings)
     }
 
-    pub(crate) fn problem(&self) -> Option<&Problem> {
-        self.problem.as_ref()
+    /// The last request that failed, and why.
+    pub(crate) fn problem(&self) -> Option<(Action, &Problem)> {
+        self.problem
+            .as_ref()
+            .map(|(action, problem)| (*action, problem))
     }
 }
 
@@ -141,19 +196,32 @@ mod tests {
         let draft = wallpaper("a.png");
         preview.begin(draft.clone());
 
-        preview.not_sent();
+        preview.not_sent(problem());
 
         assert_eq!(preview.next(&draft), Some(&draft));
+        assert_eq!(preview.problem(), None);
     }
 
     #[test]
-    fn the_wallpapers_displayed_before_the_first_preview_are_kept() {
+    fn an_apply_that_never_reached_wallr_is_reported() {
         let mut preview = Preview::default();
-        let before = vec![("DP-1".to_owned(), PathBuf::from("before.png"))];
-        preview.remember_previous(before.clone());
+        preview.begin_apply(wallpaper("a.png"));
 
-        preview.remember_previous(vec![("DP-1".to_owned(), PathBuf::from("tried.png"))]);
+        preview.not_sent(problem());
 
-        assert_eq!(preview.previous(), Some(&before));
+        assert_eq!(preview.problem(), Some((Action::Apply, &problem())));
+        assert_eq!(preview.next(&wallpaper("a.png")), None);
+    }
+
+    #[test]
+    fn the_previous_wallpapers_are_read_until_the_monitors_change() {
+        let mut preview = Preview::default();
+        assert!(preview.needs_previous());
+        preview.remember_previous(Vec::new());
+        assert!(preview.needs_previous());
+
+        preview.mark_changed();
+
+        assert!(!preview.needs_previous());
     }
 }

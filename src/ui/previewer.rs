@@ -10,8 +10,8 @@ use adw::{gio, glib};
 use super::problem;
 use super::store::{Store, WeakStore};
 use crate::error::Error;
-use crate::state::{Problem, Settings};
-use crate::wallr;
+use crate::state::{AppState, Problem, Settings};
+use crate::wallr::{self, Outcome};
 
 /// Long enough to skip the wallpapers passed over with the arrow keys, short
 /// enough to feel live.
@@ -54,28 +54,47 @@ fn wait(store: &WeakStore, pending: &Pending) -> glib::SourceId {
 }
 
 async fn send(store: Store, settings: Settings) {
-    let read_previous = store.read(|state| state.preview.previous().is_none());
+    let read_previous = store.read(AppState::reads_previous);
     store.update(|state| state.preview.begin(settings.clone()));
+    transmit(
+        &store,
+        move || wallr::preview(&settings, read_previous),
+        |state| state.preview.succeeded(),
+    )
+    .await;
+}
+
+/// Run `request` and record what it led to. `succeeded` records its success.
+pub(super) async fn transmit(
+    store: &Store,
+    request: impl FnOnce() -> Outcome + Send + 'static,
+    succeeded: impl FnOnce(&mut AppState),
+) {
     // On a worker thread: wallr answers once the wallpaper is decoded.
-    let previewed = gio::spawn_blocking(move || wallr::preview(&settings, read_previous)).await;
+    let outcome = gio::spawn_blocking(request).await;
     store.update(|state| {
-        let Ok(previewed) = previewed else {
-            // The worker panicked; the panic hook has already reported it.
+        let Ok(outcome) = outcome else {
+            // The worker panicked; the panic hook has already reported it. How
+            // far it got is not known.
+            state.preview.mark_changed();
             return state.preview.failed(Problem {
-                reason: "Sending the preview crashed".into(),
+                reason: "Sending to the monitors crashed".into(),
                 help: "Retry, and report the problem if it happens again.".into(),
             });
         };
-        if let Some(displayed) = previewed.previous {
+        if let Some(displayed) = outcome.previous {
             state.preview.remember_previous(displayed);
         }
-        match previewed.result {
-            Ok(()) => state.preview.succeeded(),
-            // Sent again once a poll finds the daemon.
+        if outcome.changed {
+            state.preview.mark_changed();
+        }
+        match outcome.result {
+            Ok(()) => succeeded(state),
             Err(error @ Error::DaemonUnavailable { .. }) => {
-                state.preview.not_sent();
-                let Problem { reason, help } = problem(&error);
-                state.daemon_lost(reason, help);
+                let lost = problem(&error);
+                // A preview is sent again once a poll finds the daemon.
+                state.preview.not_sent(lost.clone());
+                state.daemon_lost(lost.reason, lost.help);
             }
             Err(error) => state.preview.failed(problem(&error)),
         }

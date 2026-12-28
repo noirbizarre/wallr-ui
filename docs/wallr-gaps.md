@@ -20,8 +20,10 @@ On a configuration screen, the user's edits are previewed on the monitors.
   manual choice for the current workspace.
 - Source: the
   [`preview` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L541-L686).
-- Workaround for Cancel: wallr-ui sends a `preview` of the previous wallpaper. The tried wallpapers stay in the
-  history.
+- Workaround for Cancel: wallr-ui sends a `preview` of the applied or previous wallpaper. The tried wallpapers stay
+  in the history.
+- Workaround for Apply: wallr-ui sends the `preview` again, without `no_theme`, so that the theme is generated. Hooks
+  and reload commands run a second time, and a video restarts.
 - Capability to contribute: a temporary preview that records nothing, with commands to keep it or discard it.
 
 ## A preview runs the user's hooks and reload commands
@@ -35,8 +37,8 @@ On a configuration screen, the user's edits are previewed on the monitors.
 
 ## No command returns the wallpaper each monitor displays
 
-- Effect on the user: Cancel depends on the wallpaper history. It cannot bring back the previous wallpaper when
-  `history.limit` is `0`.
+- Effect on the user: before their first Apply, Cancel depends on the wallpaper history. It is not available when
+  `history.limit` is `0`. A monitor with no history entry keeps the previewed wallpaper.
 - Sources:
   - the [list of commands](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22),
   - the [history recording](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/history/mod.rs#L144-L171).
@@ -50,7 +52,8 @@ On a configuration screen, the user's edits are previewed on the monitors.
 - Effect on the user: Cancel can bring back the previous wallpaper with a different scaling mode or video frame rate.
 - Source: the [history entries](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/history/mod.rs#L144-L171)
   hold a path and a time only.
-- Workaround: not decided. The daemon writes both values to
+- Workaround: Cancel uses the settings of the last Apply. Before the first Apply, it sends Fill scaling and no frame
+  rate. Reading the values is not implemented. The wallr source linked here writes both to
   [files in its cache directory](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/playback.rs#L1018-L1026),
   which are not part of the socket protocol.
 - Capability to contribute: the same command as in the previous entry.
@@ -79,6 +82,7 @@ On a configuration screen, the user's edits are previewed on the monitors.
 - Effect on the user: they cannot try a wallpaper while video or GIF playback is paused.
 - Source: the
   [`preview` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L551-L556).
+- Effect on Cancel: it is rejected too, until playback resumes.
 - Workaround: show wallr's error message.
 - Capability to contribute: not decided.
 

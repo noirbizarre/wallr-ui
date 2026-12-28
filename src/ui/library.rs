@@ -166,7 +166,11 @@ fn show_selection(selection: &gtk::SingleSelection, state: &AppState) {
             .and_then(wallpaper)
             .is_some_and(|wallpaper| Some(&wallpaper.path) == chosen)
     };
-    if chosen.is_none() || is_chosen(selection.selected_item()) {
+    // A cancel can leave nothing chosen, and the highlight must go with it.
+    if chosen.is_none() {
+        return selection.set_selected(gtk::INVALID_LIST_POSITION);
+    }
+    if is_chosen(selection.selected_item()) {
         return;
     }
     let position = (0..selection.n_items()).find(|&position| is_chosen(selection.item(position)));

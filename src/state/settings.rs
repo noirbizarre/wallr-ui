@@ -21,10 +21,6 @@ pub(crate) struct Settings {
 pub(crate) enum Target {
     #[default]
     AllMonitors,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "selected by monitor assignment, issue #9")
-    )]
     Monitors(BTreeSet<String>),
 }
 
