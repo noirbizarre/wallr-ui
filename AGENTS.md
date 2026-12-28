@@ -6,28 +6,57 @@ Notes for anyone — human or otherwise — changing this repository.
 
 A GTK4 and libadwaita user interface for wallr, a Wayland wallpaper engine.
 
-<!-- Replace this with the one paragraph that, if someone read only it, would -->
-<!-- stop them proposing the wrong thing. Then list the invariants below.     -->
+wallr-ui drives a wallr daemon it does not own, and wallr's `preview` command is
+not temporary: the daemon records it as the current wallpaper and adds it to the
+history. wallr has no apply or cancel command, so wallr-ui keeps the last applied
+settings and sends them again to undo a preview. wallr's configuration file is
+`~/.config/wallr/config.yaml`, and only an explicit Save may write it.
+
+wallr-ui first works with wallr as it is. When wallr lacks a capability, record it
+in [docs/wallr-gaps.md](docs/wallr-gaps.md) with its effect on the user and the
+workaround, so that it can be contributed to wallr later.
 
 ## Non-negotiable invariants
 
 Each of these should be enforced by a hook or a test. An invariant nothing
 checks is a comment, and it will be violated.
 
-<!-- 1. **...** — enforced by `tests/....rs`. -->
+1. **`state/` uses no GTK, files or sockets** — enforced by `tests/architecture.rs`.
+2. **Only `wallr/` opens the daemon socket, and it writes no files** — enforced by
+   `tests/architecture.rs`.
+3. **`config/` uses no GTK or sockets** — enforced by `tests/architecture.rs`.
+4. **Views do no file or socket access** — enforced by `tests/architecture.rs`.
+5. **Applying never marks settings as saved, and saving never marks them as
+   applied** — enforced by the tests in `src/state/workflow.rs`.
 
 ## Layout
 
 ```text
 src/
-├── main.rs     the wallr-ui binary, and the logic it runs
-├── cli.rs      argument types only
-├── ui.rs       the GTK4 and libadwaita interface
-└── error.rs    the binary's error type
+├── main.rs           the wallr-ui binary
+├── cli.rs            argument types only
+├── error.rs          the binary's error type
+├── state/            what the UI knows
+│   ├── mod.rs        AppState: connection, monitors, workflow
+│   ├── settings.rs   wallpaper, target monitors, scaling mode
+│   └── workflow.rs   draft, applied and persisted settings
+├── wallr/            the wallr daemon integration
+├── config/           wallr's configuration file
+└── ui/               the GTK4 and libadwaita interface
+    ├── mod.rs        application activation
+    ├── store.rs      holds AppState and notifies the views
+    ├── window.rs     view switcher and connection banner
+    └── library.rs, preview.rs, settings.rs    one per view
+tests/
+└── architecture.rs   the module boundaries
 ```
 
 There is no library crate: nothing here is a public API. Move logic into
 modules of the binary, not into a `lib.rs`.
+
+Views read `AppState` through `Store::subscribe` and change it through
+`Store::update`. Blocking work runs on `gio::spawn_blocking`, and its result comes
+back to the main loop before it touches the store.
 
 ## Style
 

@@ -1,0 +1,83 @@
+# Missing wallr capabilities that limit wallr-ui
+
+The goal is a wallr-ui that works with wallr as it is today. Each capability that wallr lacks is recorded here, with
+its effect on the user and the workaround, so that it can be contributed to wallr later.
+
+The entries come from reading
+[one version of the wallr source](https://github.com/programmersd21/wallr/tree/8caf0e2132350c6ddeaa32739a59957ece954d32),
+which all source links point to. They have not been tested against a running daemon, unless an entry says so.
+
+## Expected behavior of Apply and Cancel
+
+On a configuration screen, the user's edits are previewed on the monitors.
+
+- Apply keeps what is previewed, and it becomes the starting point for the next edits.
+- Cancel brings back what was displayed before those edits, for example the previous wallpaper.
+
+## A preview is recorded like a permanent wallpaper change
+
+- Effect on the user: every wallpaper they try stays in the wallpaper history, and counts as their manual choice for
+  the current workspace.
+- Source: the
+  [`preview` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L541-L686).
+- Workaround for Cancel: wallr-ui sends a `preview` of the previous wallpaper. The tried wallpapers stay in the
+  history.
+- Capability to contribute: a temporary preview that records nothing, with commands to keep it or discard it.
+
+## A preview runs the user's hooks and reload commands
+
+- Effect on the user: their `hooks.before`, `hooks.after` and `reload` commands run for every wallpaper they try.
+- Sources:
+  - the [`preview` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L581-L681),
+  - the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md).
+- Workaround: theme generation can be skipped with `no_theme`. No way to skip hooks or reload commands was found.
+- Capability to contribute: a `preview` option that skips hooks and reload commands.
+
+## No command returns the wallpaper each monitor displays
+
+- Effect on the user: Cancel depends on the wallpaper history. It cannot bring back the previous wallpaper when
+  `history.limit` is `0`.
+- Sources:
+  - the [list of commands](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22),
+  - the [history recording](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/history/mod.rs#L144-L171).
+- Workaround: before the first preview, read entry `#1` of each monitor with `history_list`. `wallr history` returned
+  one such entry per monitor on wallr 0.13.0.
+- Not known: whether entry `#1` is still correct after a monitor has been blanked.
+- Capability to contribute: a command that returns the wallpaper and its settings for each monitor.
+
+## No command returns the scaling mode or frame rate in use
+
+- Effect on the user: Cancel can bring back the previous wallpaper with a different scaling mode or video frame rate.
+- Source: the [history entries](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/history/mod.rs#L144-L171)
+  hold a path and a time only.
+- Workaround: not decided. The daemon writes both values to
+  [files in its cache directory](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/playback.rs#L1018-L1026),
+  which are not part of the socket protocol.
+- Capability to contribute: the same command as in the previous entry.
+
+## Image effects cannot be previewed
+
+- Effect on the user: they cannot try brightness, contrast, blur and the other image effects before saving them.
+- Sources:
+  - the [list of commands](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L22),
+    where `preview` takes no image effects,
+  - the [configuration reference](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/docs/config-reference.md),
+    where image effects are read from the configuration file.
+- Workaround: not decided.
+- Capability to contribute: image effects as a `preview` option.
+
+## Responses are text written for people
+
+- Effect on the user: a change in wallr's wording can stop wallr-ui from reading the history or the monitor list.
+- Source: a [response](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-common/src/ipc.rs#L101)
+  holds a success flag and a message only.
+- Workaround: read the message text, and report a message that cannot be read.
+- Capability to contribute: structured data in responses.
+
+## A preview is rejected while playback is paused
+
+- Effect on the user: they cannot try a wallpaper while video or GIF playback is paused.
+- Source: the
+  [`preview` handler](https://github.com/programmersd21/wallr/blob/8caf0e2132350c6ddeaa32739a59957ece954d32/wallr-core/src/daemon/daemon/lifecycle.rs#L551-L556).
+- Workaround: show wallr's error message.
+- Capability to contribute: not decided.

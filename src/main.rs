@@ -9,8 +9,11 @@ use clap::Parser;
 use miette::MietteHandlerOpts;
 
 mod cli;
+mod config;
 mod error;
+mod state;
 mod ui;
+mod wallr;
 
 use cli::Cli;
 use error::Result;

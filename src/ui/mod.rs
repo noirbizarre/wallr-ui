@@ -1,4 +1,13 @@
 //! The GTK4 and libadwaita user interface.
+//!
+//! Views render [`crate::state::AppState`] from the [`store::Store`] and never
+//! open sockets or files themselves.
+
+mod library;
+mod preview;
+mod settings;
+mod store;
+mod window;
 
 use adw::prelude::*;
 
@@ -12,24 +21,7 @@ pub(crate) fn activate(app: &adw::Application) {
         return;
     }
 
-    let content = adw::ToolbarView::new();
-    content.add_top_bar(&adw::HeaderBar::new());
-    content.set_content(Some(
-        &adw::StatusPage::builder()
-            .icon_name("preferences-desktop-wallpaper-symbolic")
-            .title("wallr-ui")
-            .description("GTK UI for wallr")
-            .build(),
-    ));
-
-    adw::ApplicationWindow::builder()
-        .application(app)
-        .title("wallr-ui")
-        .default_width(800)
-        .default_height(600)
-        .content(&content)
-        .build()
-        .present();
+    window::build(app).present();
 }
 
 #[cfg(test)]
