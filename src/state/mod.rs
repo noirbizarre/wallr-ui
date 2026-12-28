@@ -5,21 +5,25 @@
 //! `tests/architecture.rs` enforces it.
 
 mod daemon;
+mod effects;
 mod library;
 mod plan;
 mod preview;
 mod save;
 mod settings;
+mod transition;
 mod workflow;
 
 use std::collections::BTreeSet;
 
 pub(crate) use daemon::{Daemon, Monitor, Playback, Report, Version};
+pub(crate) use effects::{ImageEffect, ImageEffects, Values};
 pub(crate) use library::{Filter, Format, Library, Page, Problem, Wallpaper};
 pub(crate) use plan::Request;
 pub(crate) use preview::{Action, Displayed, Preview};
 pub(crate) use save::Save;
 pub(crate) use settings::{Choice, ScalingMode, Settings, Target};
+pub(crate) use transition::{BUILT_IN, Direction, Easing, MAX_DURATION_MS, Parameter, Transition};
 pub(crate) use workflow::Workflow;
 
 /// Everything the views render.
@@ -43,6 +47,21 @@ pub(crate) struct AppState {
     pub(crate) library: Library,
     pub(crate) preview: Preview,
     pub(crate) save: Save,
+    pub(crate) effects: ImageEffects,
+    /// The names of the user's shader transitions.
+    pub(crate) custom_transitions: Vec<String>,
+}
+
+/// What a save has to write.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Saving {
+    /// `None` when no chosen wallpaper is unsaved, so that the wallpaper
+    /// settings of the file are left alone.
+    pub(crate) settings: Option<Settings>,
+    /// The connected monitors, whose own wallpaper in the file the settings
+    /// replace.
+    pub(crate) connected: Vec<String>,
+    pub(crate) effects: Vec<(ImageEffect, f64)>,
 }
 
 /// How the current draft can be cancelled.
@@ -176,6 +195,50 @@ impl AppState {
         Some((draft, requests))
     }
 
+    /// What playing the transition on the targeted monitors takes.
+    fn replay_requests(&self) -> Vec<Request> {
+        let draft = self.workflow.draft();
+        let request = |name: Option<&str>, choice: &Choice| Request {
+            transition: draft.transition.clone(),
+            blank: true,
+            ..Request::new(name, choice)
+        };
+        let targeted: Vec<_> = self
+            .monitors
+            .iter()
+            .filter(|monitor| self.target.contains(&monitor.name))
+            .collect();
+        let alike = targeted.iter().all(|m| *draft.on(&m.name) == draft.all);
+        if self.target == Target::AllMonitors && alike {
+            let all = draft.all.wallpaper.is_some();
+            return all.then(|| request(None, &draft.all)).into_iter().collect();
+        }
+        targeted
+            .into_iter()
+            .filter(|monitor| draft.on(&monitor.name).wallpaper.is_some())
+            .map(|monitor| request(Some(&monitor.name), draft.on(&monitor.name)))
+            .collect()
+    }
+
+    /// wallr refuses a wallpaper while paused, which would leave the blanked
+    /// monitors black.
+    pub(crate) fn can_replay(&self) -> bool {
+        self.connection == Connection::Reachable
+            && self.daemon.playback != Some(Playback::Paused)
+            && self.preview.running().is_none()
+            && !self.replay_requests().is_empty()
+    }
+
+    /// Start playing the transition. Returns what to send.
+    pub(crate) fn begin_replay(&mut self) -> Option<Vec<Request>> {
+        if !self.can_replay() {
+            return None;
+        }
+        let requests = self.replay_requests();
+        self.preview.begin(Action::Preview, requests.clone());
+        Some(requests)
+    }
+
     /// Record how one request in flight went. `changed` says whether the
     /// monitors changed, or may have.
     pub(crate) fn answered(&mut self, request: &Request, changed: bool, problem: Option<Problem>) {
@@ -210,24 +273,38 @@ impl AppState {
 
     /// Saving writes a file, so it needs no daemon and no Apply.
     pub(crate) fn can_save(&self) -> bool {
-        !self.save.running && self.has_unsaved_wallpaper()
+        !self.save.running && self.has_unsaved_changes()
     }
 
-    /// Start saving the draft. Returns what to write, and the connected
-    /// monitors, whose own wallpaper in the file the draft replaces.
-    pub(crate) fn begin_save(&mut self) -> Option<(Settings, Vec<String>)> {
+    /// Whether a save would write something.
+    pub(crate) fn has_unsaved_changes(&self) -> bool {
+        self.has_unsaved_wallpaper() || self.effects.has_changes()
+    }
+
+    /// Start saving the draft.
+    pub(crate) fn begin_save(&mut self) -> Option<Saving> {
         if !self.can_save() {
             return None;
         }
+        let settings = self
+            .has_unsaved_wallpaper()
+            .then(|| self.workflow.draft().clone());
         self.save.running = true;
         self.save.problem = None;
-        let connected = self.monitors.iter().map(|m| m.name.clone()).collect();
-        Some((self.workflow.draft().clone(), connected))
+        self.save.reload_problem = None;
+        Some(Saving {
+            settings,
+            connected: self.monitors.iter().map(|m| m.name.clone()).collect(),
+            effects: self.effects.changes(),
+        })
     }
 
     /// Record that `written` reached the configuration file.
-    pub(crate) fn save_succeeded(&mut self, written: Settings) {
-        self.workflow.confirm_saved(written);
+    pub(crate) fn save_succeeded(&mut self, written: Saving) {
+        if let Some(settings) = written.settings {
+            self.workflow.confirm_saved(settings);
+        }
+        self.effects.saved(&written.effects);
         self.save.running = false;
         self.save.count += 1;
     }
@@ -253,6 +330,10 @@ impl AppState {
     }
 
     pub(crate) fn can_cancel(&self) -> bool {
+        self.effects.has_changes() || self.can_cancel_wallpapers()
+    }
+
+    fn can_cancel_wallpapers(&self) -> bool {
         self.preview.running().is_none()
             && self.workflow.has_unapplied_changes()
             && match self.cancellation() {
@@ -265,7 +346,9 @@ impl AppState {
     /// Start cancelling. Returns what to send, or `None` when there is nothing
     /// to send and the cancel is either done or not possible.
     pub(crate) fn begin_cancel(&mut self) -> Option<Vec<Request>> {
-        if !self.can_cancel() {
+        // Unsaved image effects never reached wallr, so dropping them is enough.
+        self.effects.discard();
+        if !self.can_cancel_wallpapers() {
             return None;
         }
         match self.cancellation() {
@@ -562,11 +645,11 @@ mod tests {
         let mut state = AppState::default();
         choose(&mut state, "a.png");
 
-        let (written, _) = state.begin_save().unwrap();
+        let written = state.begin_save().unwrap();
         assert!(!state.can_save());
         state.save_succeeded(written.clone());
 
-        assert_eq!(state.workflow.persisted(), Some(&written));
+        assert_eq!(state.workflow.persisted(), written.settings.as_ref());
         assert_eq!(state.workflow.applied(), None);
         assert_eq!(state.save.count, 1);
         assert!(!state.can_save());
@@ -588,8 +671,8 @@ mod tests {
 
         choose_on(&mut state, "DP-1", "a.png");
 
-        let (_, connected) = state.begin_save().unwrap();
-        assert_eq!(connected, ["DP-1", "DP-2"]);
+        let saving = state.begin_save().unwrap();
+        assert_eq!(saving.connected, ["DP-1", "DP-2"]);
     }
 
     #[test]
@@ -609,7 +692,7 @@ mod tests {
     fn an_edit_made_during_a_save_stays_unsaved() {
         let mut state = AppState::default();
         choose(&mut state, "a.png");
-        let (written, _) = state.begin_save().unwrap();
+        let written = state.begin_save().unwrap();
         choose(&mut state, "b.png");
 
         state.save_succeeded(written);
@@ -801,5 +884,76 @@ mod tests {
 
         assert_eq!(state.cancellation(), Cancellation::Unknown);
         assert!(!state.can_cancel());
+    }
+
+    fn swirl(state: &mut AppState) {
+        state
+            .workflow
+            .edit(|draft| draft.transition.name = "swirl".into());
+    }
+
+    #[test]
+    fn a_new_transition_sends_no_wallpaper() {
+        let mut state = previewed("a.png");
+
+        swirl(&mut state);
+
+        assert_eq!(state.next_preview(), None);
+        assert!(state.can_apply());
+    }
+
+    #[test]
+    fn a_new_transition_is_applied_without_a_request_and_is_nothing_to_save() {
+        let mut state = previewed("a.png");
+        apply(&mut state);
+        let written = state.begin_save().unwrap();
+        state.save_succeeded(written);
+
+        swirl(&mut state);
+
+        assert!(!state.can_save());
+        assert!(apply(&mut state).is_empty());
+        assert_eq!(state.workflow.applied().unwrap().transition.name, "swirl");
+    }
+
+    #[test]
+    fn playing_the_transition_blanks_the_monitor_first() {
+        let mut state = previewed("a.png");
+        swirl(&mut state);
+
+        let requests = state.begin_replay().unwrap();
+
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].blank);
+        assert_eq!(requests[0].transition.name, "swirl");
+        assert!(!state.can_replay());
+    }
+
+    #[test]
+    fn a_paused_daemon_is_not_asked_to_play_a_transition() {
+        let mut state = previewed("a.png");
+
+        state.daemon_answered(Report {
+            playback: Playback::Paused,
+            ..report()
+        });
+
+        assert!(!state.can_replay());
+    }
+
+    #[test]
+    fn image_effects_are_saved_and_cancelled_without_a_wallpaper() {
+        let mut state = AppState::default();
+        state.effects.load(Values::default());
+        state.effects.set(ImageEffect::Blur, 4.0);
+        assert!(!state.can_apply());
+
+        let saving = state.begin_save().unwrap();
+
+        assert_eq!(saving.settings, None);
+        assert_eq!(saving.effects, [(ImageEffect::Blur, 4.0)]);
+        assert!(state.can_cancel());
+        assert_eq!(state.begin_cancel(), None);
+        assert!(!state.effects.has_changes());
     }
 }

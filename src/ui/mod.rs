@@ -5,6 +5,7 @@
 
 mod actions;
 mod connection;
+mod effects;
 mod library;
 mod monitors;
 mod preview;
@@ -13,6 +14,7 @@ mod scanner;
 mod settings;
 mod store;
 mod thumbnails;
+mod transition;
 mod window;
 
 use adw::prelude::*;

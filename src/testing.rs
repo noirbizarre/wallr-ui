@@ -173,6 +173,15 @@ impl Wallr {
             .collect()
     }
 
+    /// How many times the daemon was told to read its configuration again.
+    pub(crate) fn reloads(&self) -> usize {
+        let requests = self.requests.lock().unwrap();
+        requests
+            .iter()
+            .filter(|request| request.contains("\"reload\""))
+            .count()
+    }
+
     fn answer(&self, request: &str) -> Option<String> {
         self.requests
             .lock()

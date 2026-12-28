@@ -8,9 +8,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::{glib, gtk};
 
-use super::monitors;
 use super::store::Store;
-use super::thumbnails;
+use super::{effects, monitors, thumbnails, transition};
 use crate::state::{Action, AppState, Connection, Format, ScalingMode};
 
 /// Large enough for the whole window.
@@ -102,6 +101,14 @@ pub(crate) fn build(store: &Store) -> gtk::ScrolledWindow {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&monitors::build(store));
     content.append(&pages);
+    // Below both pages: neither needs a selected wallpaper to be edited.
+    let advanced = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    advanced.set_margin_bottom(12);
+    advanced.set_margin_start(12);
+    advanced.set_margin_end(12);
+    advanced.append(&transition::build(store));
+    advanced.append(&effects::build(store));
+    content.append(&advanced);
     gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&content)

@@ -15,7 +15,7 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 use crate::files;
-use crate::state::Settings;
+use crate::state::{BUILT_IN, ImageEffect, Settings, Values};
 
 /// The settings wallr-ui reads. Unknown ones are ignored, so that a setting
 /// added by a new wallr release does not break wallr-ui.
@@ -58,24 +58,123 @@ pub(crate) fn daemon_socket(var: &dyn Fn(&str) -> Option<OsString>) -> Result<Op
         .and_then(|daemon| daemon.socket))
 }
 
-/// Write `settings` to wallr's file, leaving everything else in it as it was,
-/// comments included. Blocking.
+/// The image effects of wallr's file, with wallr's defaults for the missing
+/// ones. Blocking.
+pub(crate) fn image_effects(var: &dyn Fn(&str) -> Option<OsString>) -> Result<Values> {
+    let path = config_path(var).ok_or(Error::NoConfigPath)?;
+    let shown = || path.display().to_string();
+    let content = match std::fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(source) => {
+            return Err(Error::Io {
+                path: shown(),
+                source,
+            });
+        }
+    };
+    let file: Option<Value> =
+        noyalib::from_str(&content).map_err(|source| Error::InvalidConfig {
+            path: shown(),
+            source,
+        })?;
+    let section = file.as_ref().and_then(|file| file.get("effects"));
+    let mut values = Values::default();
+    for effect in ImageEffect::ALL {
+        if let Some(value) = section
+            .and_then(|section| section.get(effect.key()))
+            .and_then(Value::as_f64)
+        {
+            values.set(effect, value);
+        }
+    }
+    Ok(values)
+}
+
+/// The names of the shader transitions in wallr's effects folder. Blocking.
+///
+/// A folder that cannot be read lists nothing: the built-in transitions remain.
+pub(crate) fn custom_transitions(var: &dyn Fn(&str) -> Option<OsString>) -> Vec<String> {
+    // Where wallr looks, which `WALLR_CONFIG` does not move.
+    let config = var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".config")));
+    let Some(entries) = config.and_then(|dir| std::fs::read_dir(dir.join("wallr/effects")).ok())
+    else {
+        return Vec::new();
+    };
+    let mut names: Vec<_> = entries
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "wgsl"))
+        .filter_map(|path| path.file_stem()?.to_str().map(str::to_owned))
+        .filter(|name| is_custom_name(name))
+        .collect();
+    names.sort();
+    names
+}
+
+/// wallr's rule for the file name of a custom effect.
+fn is_custom_name(name: &str) -> bool {
+    // Names wallr reads as something else.
+    const ALIASES: [&str; 18] = [
+        "simple",
+        "left",
+        "right",
+        "top",
+        "bottom",
+        "center",
+        "any",
+        "random",
+        "liquid-glass",
+        "cross-zoom",
+        "rgb-glitch",
+        "liquid-warp",
+        "light-sweep",
+        "mosaic-dissolve",
+        "ripple-wipe",
+        "edge-trace",
+        "character-trace",
+        "organic-colony",
+    ];
+    name.len() <= 64
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+        && !ALIASES.contains(&name)
+        && !BUILT_IN.iter().any(|&(built_in, _)| built_in == name)
+}
+
+/// Write `settings` and `effects` to wallr's file, leaving everything else in
+/// it as it was, comments included. Blocking.
 ///
 /// A monitor with its own wallpaper gets a `file` in `wallpaper.monitors`. The
 /// `file` of a `connected` monitor without one is removed, because it would
 /// otherwise keep the monitor from displaying `wallpaper.default`.
 pub(crate) fn save(
-    settings: &Settings,
+    settings: Option<&Settings>,
     connected: &[String],
+    effects: &[(ImageEffect, f64)],
     var: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<()> {
-    if !settings.has_wallpaper() {
+    let settings = settings.filter(|settings| settings.has_wallpaper());
+    if settings.is_none() && effects.is_empty() {
         return Ok(());
     }
-    let all = &settings.all;
-    let default = all.wallpaper.as_deref().map(savable).transpose()?;
+    let all = settings.map(|settings| &settings.all);
+    let default = all
+        .and_then(|all| all.wallpaper.as_deref())
+        .map(savable)
+        .transpose()?;
     // Every path is checked before the file is touched.
-    let files = monitor_files(settings, connected)?;
+    let files = settings
+        .map(|settings| monitor_files(settings, connected))
+        .transpose()?
+        .unwrap_or_default();
     let path = config_path(var).ok_or(Error::NoConfigPath)?;
     let shown = || path.display().to_string();
     // Read again at every save, so that changes made since are kept.
@@ -96,12 +195,15 @@ pub(crate) fn save(
     })?;
 
     let mut values = Vec::new();
-    if let Some(default) = default {
+    if let (Some(default), Some(all)) = (default, all) {
         values.push(("wallpaper", "default", Value::from(default)));
         values.push(("wallpaper", "mode", Value::from(all.scaling.wallr_name())));
     }
-    if let Some(fps) = all.video_fps() {
+    if let Some(fps) = all.and_then(|all| all.video_fps()) {
         values.push(("daemon", "max_fps", Value::from(i64::from(fps))));
+    }
+    for &(effect, value) in effects {
+        values.push(("effects", effect.key(), Value::from(value)));
     }
     let edited = edit(&content, &values)
         .and_then(|content| edit_monitors(&content, &files))
@@ -337,6 +439,7 @@ mod tests {
                 .iter()
                 .map(|(name, wallpaper)| ((*name).to_owned(), choice(wallpaper)))
                 .collect(),
+            ..Settings::default()
         }
     }
 
@@ -357,7 +460,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, content).unwrap();
         }
-        let result = save(settings, &connected, &|name| {
+        let result = save(Some(settings), &connected, &[], &|name| {
             (name == "XDG_CONFIG_HOME").then(|| dir.path().into())
         });
         (result, std::fs::read_to_string(&path).ok())
@@ -597,7 +700,7 @@ mod tests {
 
     #[test]
     fn saving_without_a_home_is_reported() {
-        let result = save(&video("/a.png"), &[], &|_| None);
+        let result = save(Some(&video("/a.png")), &[], &[], &|_| None);
 
         assert!(matches!(result, Err(Error::NoConfigPath)));
     }
@@ -609,7 +712,7 @@ mod tests {
         // root, which ignores permissions.
         let path = dir.path().join("c".repeat(255));
 
-        let result = save(&video("/a.png"), &[], &|name| {
+        let result = save(Some(&video("/a.png")), &[], &[], &|name| {
             (name == "WALLR_CONFIG").then(|| path.clone().into())
         });
 
@@ -623,7 +726,7 @@ mod tests {
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
 
-        let result = save(&video("/a.png"), &[], &|name| {
+        let result = save(Some(&video("/a.png")), &[], &[], &|name| {
             (name == "WALLR_CONFIG").then(|| file.join("config.yaml").into())
         });
 
@@ -631,5 +734,60 @@ mod tests {
             result,
             Err(Error::Io { .. } | Error::ConfigNotSaved { .. })
         ));
+    }
+
+    fn save_effects(content: &str, effects: &[(ImageEffect, f64)]) -> (String, Values) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        std::fs::write(&path, content).unwrap();
+        let var = |name: &str| (name == "WALLR_CONFIG").then(|| path.clone().into());
+        save(None, &[], effects, &var).unwrap();
+        let read = image_effects(&var).unwrap();
+        (std::fs::read_to_string(&path).unwrap(), read)
+    }
+
+    #[rstest]
+    #[case::empty("")]
+    #[case::no_section("wallpaper:\n  mode: tile\n")]
+    #[case::empty_section("effects:\n")]
+    #[case::existing("effects:\n  blur: 1\n  brightness: 0\n")]
+    fn saved_effects_are_read_back(#[case] content: &str) {
+        let changes = [(ImageEffect::Blur, 4.5), (ImageEffect::Brightness, -0.2)];
+
+        let (_, read) = save_effects(content, &changes);
+
+        assert_eq!(read.get(ImageEffect::Blur), 4.5);
+        assert_eq!(read.get(ImageEffect::Brightness), -0.2);
+        assert_eq!(read.get(ImageEffect::Contrast), 1.0);
+    }
+
+    #[test]
+    fn saving_effects_leaves_the_rest_of_the_file_alone() {
+        let content = "# mine\nwallpaper:\n  default: a.png\neffects:\n  sepia: 1 # old look\n";
+
+        let (file, _) = save_effects(content, &[(ImageEffect::Sepia, 0.5)]);
+
+        assert_eq!(file, content.replace("sepia: 1 ", "sepia: 0.5 "));
+    }
+
+    #[test]
+    fn only_shader_files_wallr_accepts_are_custom_transitions() {
+        let dir = tempfile::tempdir().unwrap();
+        let effects = dir.path().join("wallr/effects");
+        std::fs::create_dir_all(&effects).unwrap();
+        for file in [
+            "zoom-in.wgsl",
+            "aurora.wgsl",
+            "Bad.wgsl",
+            "fade.wgsl",
+            "a.txt",
+        ] {
+            std::fs::write(effects.join(file), "").unwrap();
+        }
+
+        let names =
+            custom_transitions(&|name| (name == "XDG_CONFIG_HOME").then(|| dir.path().into()));
+
+        assert_eq!(names, ["aurora", "zoom-in"]);
     }
 }

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use super::library::Format;
+use super::transition::Transition;
 
 /// What one monitor, or every monitor, should display.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -35,6 +36,9 @@ pub(crate) struct Settings {
     /// The monitors that differ, by connector name. Monitors that are not
     /// connected stay here, so that their choice survives a reconnection.
     pub(crate) monitors: BTreeMap<String, Choice>,
+    /// Played on every monitor. It changes nothing by itself, so it is not
+    /// part of a [`Choice`]: editing it must not send the wallpapers again.
+    pub(crate) transition: Transition,
 }
 
 impl Settings {

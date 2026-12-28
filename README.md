@@ -17,8 +17,8 @@
 
 A GTK4 and libadwaita user interface for [wallr](https://github.com/programmersd21/wallr),
 an animated wallpaper engine for Wayland. It is in early development: you can browse your wallpapers,
-preview them on all or some of your monitors, apply or cancel the preview, and save your choice to wallr's
-configuration.
+preview them on all or some of your monitors, choose the transition and image effects, apply or cancel the preview,
+and save your choice to wallr's configuration.
 
 ## Installation
 
@@ -90,6 +90,28 @@ wallr records each preview like a permanent change
 - every wallpaper you try stays in the wallpaper history,
 - your wallr hooks and reload commands run each time.
 
+## Transitions
+
+In the Transition section of the Preview view, you choose the transition that wallr plays when it changes a wallpaper,
+its duration and the settings that this transition has, such as a direction or an intensity. With wallr 0.13 or newer,
+the `.wgsl` files of your `wallr/effects` folder are listed too. A custom transition has a duration only.
+
+- The transition applies to all monitors. Changing it sends nothing to the monitors by itself.
+- Play transition turns the targeted monitors black, then displays their wallpaper with the transition. wallr runs
+  your hooks and records the wallpaper, as for any preview. The button is disabled while wallr is paused.
+- Apply keeps the transition for your next wallpapers, and Cancel brings back the last applied one.
+- The transition [is not saved](docs/wallr-gaps.md#a-transition-cannot-be-saved), and wallr-ui does not keep it after
+  you close it.
+
+## Image effects
+
+In the Image effects section of the Preview view, you set the brightness, contrast, saturation, gamma, blur, grayscale,
+sepia and vignette of [all monitors](docs/wallr-gaps.md#image-effects-apply-to-every-monitor). The sliders start from
+the values in wallr's configuration file.
+
+You [cannot preview them](docs/wallr-gaps.md#image-effects-cannot-be-previewed): they are displayed after Save. Reset
+sets the sliders to the values that change nothing, and Cancel brings back the saved values.
+
 ## Apply and Cancel
 
 While your choice differs from what you last applied or saved, a bar at the bottom of every view offers Save, Apply
@@ -115,8 +137,11 @@ Closing wallr-ui leaves an unapplied preview on your monitors.
 ## Save
 
 Save writes your choice to wallr's configuration file: `WALLR_CONFIG`, else `$XDG_CONFIG_HOME/wallr/config.yaml`,
-else `~/.config/wallr/config.yaml`. Preview and Apply do not write it. Save works without the daemon and before Apply,
-and it does not reload wallr.
+else `~/.config/wallr/config.yaml`. Preview and Apply do not write it. Save works without the daemon and before Apply.
+
+When you save image effects, wallr-ui then tells wallr to reload, which also runs your reload commands and applies the
+other changes you made to the file. If wallr cannot reload, a banner says that the effects are saved but not displayed.
+Saving only a wallpaper does not reload wallr.
 
 | Your choice | Setting |
 |---|---|
@@ -124,6 +149,7 @@ and it does not reload wallr.
 | Wallpaper of one monitor | the `file` of its entry in `wallpaper.monitors` |
 | Scaling mode for all monitors | `wallpaper.mode` |
 | Frame rate limit for all monitors, for a video and above 0 | `daemon.max_fps` |
+| Image effects you changed | the `effects` section |
 
 When you save a wallpaper for all monitors, the `file` of each connected monitor without its own choice is removed,
 so that the monitor displays `wallpaper.default`. The entries of unplugged monitors are kept. The scaling mode and

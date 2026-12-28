@@ -116,25 +116,35 @@ fn save_banner(store: &Store) -> adw::Banner {
     banner.connect_button_clicked(glib::clone!(
         #[strong]
         store,
-        move |_| actions::save(&store)
+        move |_| {
+            if store.read(|state| state.save.problem.is_some()) {
+                return actions::save(&store);
+            }
+            let store = store.clone();
+            glib::spawn_future_local(async move { actions::reload(&store).await });
+        }
     ));
     store.subscribe(glib::clone!(
         #[weak]
         banner,
         move |state| {
             // Nothing is left to retry once the choice is cancelled.
-            let problem = state
+            let failed = state
                 .save
                 .problem
                 .as_ref()
-                .filter(|_| state.has_unsaved_wallpaper());
-            if let Some(problem) = problem {
-                banner.set_title(&format!(
-                    "Save failed: {}. {}",
-                    problem.reason, problem.help
-                ));
+                .filter(|_| state.has_unsaved_changes())
+                .map(|problem| ("Save failed", problem));
+            let not_displayed = state
+                .save
+                .reload_problem
+                .as_ref()
+                .map(|problem| ("Image effects saved, but not displayed", problem));
+            let shown = failed.or(not_displayed);
+            if let Some((what, problem)) = shown {
+                banner.set_title(&format!("{what}: {}. {}", problem.reason, problem.help));
             }
-            banner.set_revealed(problem.is_some());
+            banner.set_revealed(shown.is_some());
         }
     ));
     banner

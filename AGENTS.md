@@ -41,18 +41,20 @@ src/
 ├── state/            what the UI knows
 │   ├── mod.rs        AppState: connection, daemon, monitors, workflow, preview
 │   ├── daemon.rs     what the daemon reports
+│   ├── effects.rs    image effects, saved and edited
 │   ├── library.rs    wallpapers, filtering, favourites
 │   ├── plan.rs       which requests preview, apply or cancel a choice
 │   ├── preview.rs    requests to the monitors, and what they replaced
 │   ├── save.rs       where saving stands
 │   ├── settings.rs   the choice for all monitors and for each one
+│   ├── transition.rs wallr's transitions and their settings
 │   └── workflow.rs   draft, applied and persisted settings
 ├── wallr/            the wallr daemon integration
 │   ├── mod.rs        one poll of the daemon, one batch of previews
 │   ├── client.rs     requests over the socket
 │   ├── protocol.rs   commands and answer readers
 │   └── socket.rs     where the socket is
-├── config/           reads and saves wallr's configuration file
+├── config/           reads and saves wallr's configuration file, lists its shaders
 ├── library/          the wallpaper files
 │   ├── scan.rs       finds them in the folders
 │   ├── thumbnail.rs  reduced copies of the images
@@ -65,6 +67,7 @@ src/
     ├── actions.rs    the Save, Apply and Cancel bar
     ├── window.rs     view switcher, banners and the saved message
     ├── monitors.rs   the monitors to choose for
+    ├── transition.rs, effects.rs        sections of the Preview view
     ├── scanner.rs    scans the library and saves its settings
     ├── thumbnails.rs loads thumbnails in the background
     └── library.rs, preview.rs, settings.rs    one per view

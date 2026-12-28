@@ -75,8 +75,10 @@ impl Workflow {
         differs(&self.draft, self.applied.as_ref())
     }
 
+    /// Ignores the transition, which wallr's file cannot hold.
     pub(crate) fn has_unsaved_changes(&self) -> bool {
-        differs(&self.draft, self.persisted.as_ref())
+        let saved = self.persisted.clone().unwrap_or_default();
+        self.draft.all != saved.all || self.draft.monitors != saved.monitors
     }
 }
 

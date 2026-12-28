@@ -8,7 +8,7 @@ use std::time::Duration;
 use super::protocol::{self, Command, Response, Status};
 use super::socket;
 use crate::error::{Error, Result};
-use crate::state::{Monitor, ScalingMode, Version};
+use crate::state::{Monitor, ScalingMode, Transition, Version};
 
 /// wallr's own bound on an answer.
 const MAX_RESPONSE: u64 = 1024 * 1024;
@@ -16,8 +16,6 @@ const MAX_RESPONSE: u64 = 1024 * 1024;
 const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
 /// wallr's own bound: decoding a video and generating a theme take long.
 const CHANGE_TIMEOUT: Duration = Duration::from_secs(120);
-/// wallr fades images over 2 s by default, too slow to compare settings.
-const TRANSITION_MS: u32 = 300;
 
 /// A handle on a daemon socket. It holds no connection: wallr closes each one
 /// after a single answer.
@@ -61,6 +59,7 @@ impl Client {
         monitor: Option<&str>,
         scaling: ScalingMode,
         fps: Option<u32>,
+        transition: &Transition,
         no_theme: bool,
     ) -> Result<()> {
         let path = wallpaper.to_str().ok_or_else(|| Error::UnsendablePath {
@@ -71,18 +70,34 @@ impl Client {
             monitor,
             scaling_mode: scaling.wallr_name(),
             fps,
-            duration_ms: TRANSITION_MS,
+            duration_ms: transition.duration_ms,
             no_theme,
+            effect: protocol::effect(transition),
         };
         self.send(&command, CHANGE_TIMEOUT).map(drop)
     }
 
-    /// Make the daemon read its configuration again.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "not sent: saving only writes the file")
-    )]
-    pub(crate) fn reload(&self) -> Result<()> {
+    /// Black out a monitor at once. wallr records nothing and runs no hook.
+    pub(super) fn blank(&self, monitor: Option<&str>) -> Result<()> {
+        let command = Command::Blank {
+            monitor,
+            duration_ms: 0,
+        };
+        self.send(&command, CHANGE_TIMEOUT).map(drop)
+    }
+
+    /// Bring back what a blanked monitor displayed.
+    pub(super) fn restore(&self, monitor: Option<&str>) -> Result<()> {
+        let command = Command::Restore {
+            monitor,
+            duration_ms: 0,
+        };
+        self.send(&command, CHANGE_TIMEOUT).map(drop)
+    }
+
+    /// Make the daemon read its configuration again. It also runs the user's
+    /// reload commands.
+    pub(super) fn reload(&self) -> Result<()> {
         self.send(&Command::Reload, CHANGE_TIMEOUT).map(drop)
     }
 
@@ -327,6 +342,7 @@ mod tests {
             None,
             ScalingMode::Fill,
             None,
+            &Transition::default(),
             true,
         );
 
